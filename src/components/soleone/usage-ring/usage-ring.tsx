@@ -6,7 +6,7 @@ const LOGOS = { anthropic: ClaudeLogo, openai: OpenAILogo }
 const MINUTE = 60_000
 const DAY = 1440 * MINUTE
 
-// Factory's @soleone/usage-ring tooltip, detached from hover for the tray's click interaction.
+// Factory's @soleone/usage-ring tooltip, with visibility controlled by the tray.
 export function UsageTooltip({ provider, usage, asOf, message }: Reading) {
   const Logo = LOGOS[provider]
   const usable = usage ? trayValues(usage).usable : undefined

@@ -17,7 +17,9 @@ let selected = config.defaultProvider
 let reading = sample?.[selected] ?? { provider: selected, message: 'Checking usage…' }
 let popup
 let tray
+let menu
 let poll
+let hoverTimer
 let requestId = 0
 let configError = false
 const last = new Map()
@@ -32,14 +34,6 @@ async function loadConfig() {
 function update(next) {
   reading = next
   popup.webContents.send('usage:updated', reading)
-  updateTrayLabel()
-}
-
-function updateTrayLabel() {
-  const five = reading.usage?.fiveHour.left
-  const week = reading.usage?.sevenDay.left
-  const limits = five === undefined ? 'No reading' : `5h: ${Math.round(five)}% left · 7d: ${Math.round(week)}% left`
-  tray?.setToolTip(`${providerNames[reading.provider]}${demo ? ' (sample)' : ''}: ${limits}${reading.asOf === undefined ? '' : ' (stale)'}`)
 }
 
 async function refresh() {
@@ -64,27 +58,42 @@ async function refresh() {
   }
 }
 
-function showPopup(bounds) {
-  if (popup.isVisible()) return popup.hide()
+function showPopup() {
+  const bounds = tray.getBounds()
+  const cursor = screen.getCursorScreenPoint()
+  if (cursor.x < bounds.x || cursor.x >= bounds.x + bounds.width ||
+      cursor.y < bounds.y || cursor.y >= bounds.y + bounds.height) return
   const { workArea } = screen.getDisplayMatching(bounds)
   const { width, height } = popup.getBounds()
   const x = Math.min(workArea.x + workArea.width - width, Math.max(workArea.x, bounds.x + bounds.width + 12 - width))
-  const y = Math.max(workArea.y, Math.min(workArea.y + workArea.height - height, bounds.y - height))
+  const anchorY = bounds.y - height < workArea.y ? bounds.y + bounds.height : bounds.y - height
+  const y = Math.max(workArea.y, Math.min(workArea.y + workArea.height - height, anchorY))
   popup.setPosition(x, y)
-  popup.show()
-  popup.focus()
+  popup.showInactive()
 }
 
-function setMenu() {
-  tray?.setContextMenu(Menu.buildFromTemplate([
+function hidePopup() {
+  clearTimeout(hoverTimer)
+  popup.hide()
+}
+
+function selectProvider(provider) {
+  if (selected === provider) return
+  selected = provider
+  void refresh()
+}
+
+function cycleProvider() {
+  const providers = Object.keys(config.providers)
+  selectProvider(providers[(providers.indexOf(selected) + 1) % providers.length])
+}
+
+function openMenu() {
+  hidePopup()
+  menu = Menu.buildFromTemplate([
     ...Object.keys(config.providers).map((provider) => ({
       label: providerNames[provider], type: 'radio', checked: selected === provider,
-      click: () => {
-        popup.hide()
-        if (selected === provider) return
-        selected = provider
-        void refresh()
-      },
+      click: () => selectProvider(provider),
     })),
     { type: 'separator' },
     ...(!demo ? [
@@ -102,7 +111,6 @@ function setMenu() {
           configError = false
           if (!Object.hasOwn(config.providers, selected)) selected = config.defaultProvider
           reading = { provider: selected }
-          setMenu()
           void refresh()
         } catch {
           dialog.showErrorBox('Usage Tray settings', 'Could not load providers.json. Check its JSON, sources and defaultProvider. Previous settings are still active.')
@@ -111,7 +119,8 @@ function setMenu() {
       { type: 'separator' },
     ] : []),
     { label: 'Quit', click: () => app.quit() },
-  ]))
+  ])
+  tray.popUpContextMenu(menu)
 }
 
 async function start() {
@@ -126,16 +135,10 @@ async function start() {
   }
   popup = new BrowserWindow({
     width: 310, height: 140, show: false, frame: false, transparent: true,
-    alwaysOnTop: true, resizable: false, skipTaskbar: true, hasShadow: false,
+    alwaysOnTop: true, focusable: false, resizable: false, skipTaskbar: true, hasShadow: false,
     webPreferences: { preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)), sandbox: true },
   })
-  popup.on('blur', () => popup.hide())
-  popup.webContents.on('before-input-event', (event, input) => {
-    if (input.key === 'Escape') {
-      event.preventDefault()
-      popup.hide()
-    }
-  })
+  popup.setIgnoreMouseEvents(true)
   popup.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   popup.webContents.on('will-navigate', (event) => event.preventDefault())
   ipcMain.handle('usage:read', (event) => event.sender === popup.webContents ? reading : null)
@@ -151,10 +154,11 @@ async function start() {
     if (tray) tray.setImage(icon)
     else {
       tray = new Tray(icon)
-      tray.on('click', (_event, bounds) => showPopup(bounds))
-      tray.on('right-click', () => popup.hide())
-      updateTrayLabel()
-      setMenu()
+      tray.on('mouse-enter', () => { hoverTimer = setTimeout(showPopup, 350) })
+      tray.on('mouse-leave', hidePopup)
+      tray.on('click', cycleProvider)
+      tray.on('double-click', cycleProvider)
+      tray.on('right-click', openMenu)
     }
   })
   await popup.loadFile(fileURLToPath(new URL('../dist/index.html', import.meta.url)))
@@ -165,7 +169,7 @@ async function start() {
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('window-all-closed', () => app.quit())
-  app.on('before-quit', () => { clearInterval(poll); tray?.destroy() })
+  app.on('before-quit', () => { clearInterval(poll); clearTimeout(hoverTimer); tray?.destroy() })
   app.whenReady().then(start).catch((error) => {
     dialog.showErrorBox('Usage Tray', error.message)
     app.quit()

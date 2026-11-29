@@ -39,14 +39,14 @@ function Review() {
   const [now] = useState(() => new Date())
   const [samples] = useState(() => sampleReadings(now.getTime()))
   const [provider, setProvider] = useState<Provider>("openai")
-  const [showUsage, setShowUsage] = useState(true)
+  const [showUsage, setShowUsage] = useState(false)
   const reading = samples[provider]
   const icon = trayImage(reading, window.devicePixelRatio)
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col justify-center gap-6 px-5 py-10 font-sans sm:px-10">
       <header className="grid gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">Usage in the Windows tray</h1>
-        <p className="text-sm text-muted-foreground">Left-click to see resets. Right-click to switch providers.</p>
+        <p className="text-sm text-muted-foreground">Hover to see resets. Left-click to cycle providers. Right-click for the provider menu.</p>
       </header>
       <section aria-label="Interactive taskbar preview" className="overflow-hidden rounded-lg border border-border bg-muted">
         <div className="flex h-44 items-end justify-end p-4 sm:pr-40">
@@ -56,11 +56,16 @@ function Review() {
           <ChevronUp size={14} className="mx-2 text-muted-foreground" aria-hidden />
           <ContextMenu onOpenChange={(open) => { if (open) setShowUsage(false) }}>
             <ContextMenuTrigger render={
-              <Button variant="ghost" size="icon-sm" aria-expanded={showUsage} aria-controls={showUsage ? "usage-preview" : undefined}
-                aria-label={`${providerNames[provider]}: ${reading.usage?.fiveHour.left}% left for 5 hours, ${reading.usage?.sevenDay.left}% left for 7 days`}
+              <Button variant="ghost" size="icon-sm" aria-describedby={showUsage ? "usage-preview" : undefined}
+                aria-label={`${providerNames[provider]}: ${reading.usage?.fiveHour.left}% left for 5 hours, ${reading.usage?.sevenDay.left}% left for 7 days. Activate to cycle providers.`}
                 aria-keyshortcuts="Shift+F10"
-                onClick={() => setShowUsage((open) => !open)}
+                onMouseEnter={() => setShowUsage(true)}
+                onMouseLeave={() => setShowUsage(false)}
+                onFocus={() => setShowUsage(true)}
+                onBlur={() => setShowUsage(false)}
+                onClick={() => setProvider((current) => current === "openai" ? "anthropic" : "openai")}
                 onKeyDown={(event) => {
+                  if (event.key === "Escape") setShowUsage(false)
                   if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return
                   event.preventDefault()
                   const rect = event.currentTarget.getBoundingClientRect()

@@ -3,12 +3,13 @@
 A Windows notification-area icon for OpenAI and Anthropic subscription limits. It only reads usage. It does not run agents, sign in for you, or renew credentials.
 
 - **At a glance:** the number is 5-hour capacity left (white for OpenAI, orange for Anthropic). The neutral bar underneath is 7-day capacity left. `99` also covers a full 100%; if the week is empty, the number is `0` even when the 5-hour window has capacity. `?` means no reading. A faded icon means the last reading could not be refreshed.
-- **Left-click** for the shared usage tooltip, with exact percentages and reset times. Click away or press Escape to close it.
-- **Right-click** to switch providers, edit provider settings, or quit. Pin the icon in Windows taskbar settings if it appears in the overflow area.
+- **Hover** for the shared usage tooltip, with exact percentages and reset times. Move away to close it.
+- **Left-click** to cycle through the configured providers.
+- **Right-click** to pick a provider directly, edit provider settings, or quit. Pin the icon in Windows taskbar settings if it appears in the overflow area.
 
 ## Quick design review
 
-`pnpm install && pnpm review` builds `review/index.html`, a standalone HTML artifact with sample data. Open it directly in a browser, or run `pnpm dev`. Left-click the icon, then right-click it (or press Shift+F10 on the focused icon) to switch. The review uses the same icon rasterizer and tooltip markup as the Windows app; the taskbar and menu are simulated.
+`pnpm install && pnpm review` builds `review/index.html`, a standalone HTML artifact with sample data. Open it directly in a browser, or run `pnpm dev`. Hover over the icon for details, left-click to cycle providers, or right-click (Shift+F10 on the focused icon) for the provider menu. The review uses the same icon rasterizer and tooltip markup as the Windows app; the taskbar and menu are simulated.
 
 ## Windows x64
 
@@ -41,7 +42,7 @@ Set `authFile` to an absolute path if the client stores credentials elsewhere, f
 
 ## Reuse
 
-This takes Kit's Vite/React/Tailwind and shadcn Base Nova conventions, and adapts `@soleone/usage-ring` for a 16px tray icon and a click-open popup. It does not bring in Kit's theme picker or Factory's job runner. Provider mappings follow Factory, with a Codex file option.
+This takes Kit's Vite/React/Tailwind and shadcn Base Nova conventions, and adapts `@soleone/usage-ring` for a 16px tray icon and a hover tooltip. It does not bring in Kit's theme picker or Factory's job runner. Provider mappings follow Factory, with a Codex file option.
 
 Run `pnpm check` for type checking and provider/usage tests. Tests use fake client credentials and intercepted requests.
 
