@@ -1,0 +1,101 @@
+import { useEffect, useState } from "react"
+import { createRoot } from "react-dom/client"
+import { BatteryFull, ChevronUp, Volume2, Wifi } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import {
+  ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuLabel,
+  ContextMenuRadioGroup, ContextMenuRadioItem, ContextMenuTrigger,
+} from "@/components/ui/context-menu"
+import { UsageTooltip } from "@/components/soleone/usage-ring/usage-ring"
+import { providerNames, sampleReadings, trayScales, type Provider, type Reading } from "../shared/usage.mjs"
+import { trayImage } from "./tray-image"
+import "./index.css"
+
+interface TrayBridge {
+  getReading(): Promise<Reading>
+  onReading(callback: (reading: Reading) => void): () => void
+  setIcon(images: string[]): void
+}
+
+declare global {
+  interface Window { usageTray?: TrayBridge }
+}
+
+function DesktopPopup({ bridge }: { bridge: TrayBridge }) {
+  const [reading, setReading] = useState<Reading>()
+  useEffect(() => {
+    const unsubscribe = bridge.onReading(setReading)
+    void bridge.getReading().then(setReading)
+    return unsubscribe
+  }, [bridge])
+  useEffect(() => {
+    if (reading) bridge.setIcon(trayScales.map((scale) => trayImage(reading, scale)))
+  }, [bridge, reading])
+
+  return reading && <main className="flex h-dvh items-end justify-end p-2 font-sans"><UsageTooltip {...reading} /></main>
+}
+
+function Review() {
+  const [now] = useState(() => new Date())
+  const [samples] = useState(() => sampleReadings(now.getTime()))
+  const [provider, setProvider] = useState<Provider>("openai")
+  const [showUsage, setShowUsage] = useState(true)
+  const reading = samples[provider]
+  const icon = trayImage(reading, window.devicePixelRatio)
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-3xl flex-col justify-center gap-6 px-5 py-10 font-sans sm:px-10">
+      <header className="grid gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight">Usage in the Windows tray</h1>
+        <p className="text-sm text-muted-foreground">Left-click to see resets. Right-click to switch providers.</p>
+      </header>
+      <section aria-label="Interactive taskbar preview" className="overflow-hidden rounded-lg border border-border bg-muted">
+        <div className="flex h-44 items-end justify-end p-4 sm:pr-40">
+          {showUsage && <div id="usage-preview"><UsageTooltip {...reading} /></div>}
+        </div>
+        <div className="flex h-12 items-center justify-end gap-1 border-t border-border bg-background px-2 sm:px-4">
+          <ChevronUp size={14} className="mx-2 text-muted-foreground" aria-hidden />
+          <ContextMenu onOpenChange={(open) => { if (open) setShowUsage(false) }}>
+            <ContextMenuTrigger render={
+              <Button variant="ghost" size="icon-sm" aria-expanded={showUsage} aria-controls={showUsage ? "usage-preview" : undefined}
+                aria-label={`${providerNames[provider]}: ${reading.usage?.fiveHour.left}% left for 5 hours, ${reading.usage?.sevenDay.left}% left for 7 days`}
+                aria-keyshortcuts="Shift+F10"
+                onClick={() => setShowUsage((open) => !open)}
+                onKeyDown={(event) => {
+                  if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return
+                  event.preventDefault()
+                  const rect = event.currentTarget.getBoundingClientRect()
+                  event.currentTarget.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: rect.left, clientY: rect.top }))
+                }} />
+            }>
+              <img alt="" src={icon} width="16" height="16" />
+            </ContextMenuTrigger>
+            <ContextMenuContent side="top" align="end">
+              <ContextMenuGroup>
+                <ContextMenuLabel>Provider</ContextMenuLabel>
+                <ContextMenuRadioGroup value={provider} onValueChange={setProvider}>
+                  <ContextMenuRadioItem value="openai" closeOnClick>OpenAI</ContextMenuRadioItem>
+                  <ContextMenuRadioItem value="anthropic" closeOnClick>Anthropic</ContextMenuRadioItem>
+                </ContextMenuRadioGroup>
+              </ContextMenuGroup>
+            </ContextMenuContent>
+          </ContextMenu>
+          <div aria-hidden className="ml-1 flex items-center gap-2 px-2 text-foreground">
+            <Wifi size={15} /><Volume2 size={15} /><BatteryFull size={17} />
+          </div>
+          <div aria-hidden className="w-18 px-1 text-right text-[11px] leading-tight tabular-nums">
+            {now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}<br />
+            {now.toLocaleDateString("en-GB")}
+          </div>
+        </div>
+      </section>
+      <footer className="flex flex-wrap justify-between gap-x-4 gap-y-2 text-xs text-muted-foreground">
+        <p><strong className="font-medium text-foreground">Number</strong> 5h left <span className="mx-1">·</span> <strong className="font-medium text-foreground">Ring</strong> 7d left</p>
+        <p>Sample data · No sign-in needed</p>
+      </footer>
+    </main>
+  )
+}
+
+const bridge = window.usageTray
+if (!bridge) document.body.className = "bg-background text-foreground"
+createRoot(document.getElementById("root")!).render(bridge ? <DesktopPopup bridge={bridge} /> : <Review />)
