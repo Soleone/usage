@@ -7,7 +7,7 @@ export const providerNames = { openai: 'OpenAI', anthropic: 'Anthropic' }
 export const trayScales = [1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 
 /** @param {Usage} usage */
-export function ringValues({ fiveHour, sevenDay }) {
+export function trayValues({ fiveHour, sevenDay }) {
   const usable = sevenDay.left <= 0 ? 0 : fiveHour.left
   return { label: String(Math.min(99, Math.round(usable))), week: sevenDay.left, usable }
 }

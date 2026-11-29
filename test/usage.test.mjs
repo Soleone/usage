@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { defaultConfig, normalizeUsage, parseConfig, readUsage } from '../desktop/providers.mjs'
-import { ringValues } from '../shared/usage.mjs'
+import { trayValues } from '../shared/usage.mjs'
 
 const reset = 1_800_000_000_000
 const codexUsage = { rate_limit: {
@@ -21,8 +21,8 @@ test('normalizes provider quotas to remaining percent and epoch milliseconds', (
 })
 
 test('weekly exhaustion makes the 5h balance unusable; full fits in two digits', () => {
-  assert.equal(ringValues({ fiveHour: { left: 68 }, sevenDay: { left: 0 } }).label, '0')
-  assert.equal(ringValues({ fiveHour: { left: 100 }, sevenDay: { left: 100 } }).label, '99')
+  assert.deepEqual(trayValues({ fiveHour: { left: 68 }, sevenDay: { left: 0 } }), { label: '0', week: 0, usable: 0 })
+  assert.deepEqual(trayValues({ fiveHour: { left: 100 }, sevenDay: { left: 100 } }), { label: '99', week: 100, usable: 100 })
 })
 
 test('settings limit sources to providers that understand them', () => {

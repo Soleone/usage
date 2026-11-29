@@ -89,7 +89,7 @@ function Review() {
         </div>
       </section>
       <footer className="flex flex-wrap justify-between gap-x-4 gap-y-2 text-xs text-muted-foreground">
-        <p><strong className="font-medium text-foreground">Number</strong> 5h left <span className="mx-1">·</span> <strong className="font-medium text-foreground">Ring</strong> 7d left</p>
+        <p><strong className="font-medium text-foreground">Number</strong> 5h left <span className="mx-1">·</span> <strong className="font-medium text-foreground">Bar</strong> 7d left</p>
         <p>Sample data · No sign-in needed</p>
       </footer>
     </main>

@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { providerNames, ringValues, type Reading, type UsageWindow } from "../../../../shared/usage.mjs"
+import { providerNames, trayValues, type Reading, type UsageWindow } from "../../../../shared/usage.mjs"
 import { ClaudeLogo, OpenAILogo } from "./logos"
 
 const LOGOS = { anthropic: ClaudeLogo, openai: OpenAILogo }
@@ -9,7 +9,7 @@ const DAY = 1440 * MINUTE
 // Factory's @soleone/usage-ring tooltip, detached from hover for the tray's click interaction.
 export function UsageTooltip({ provider, usage, asOf, message }: Reading) {
   const Logo = LOGOS[provider]
-  const usable = usage ? ringValues(usage).usable : undefined
+  const usable = usage ? trayValues(usage).usable : undefined
   const ink = usable === 0 ? "#a51d25" : usable !== undefined && usable <= 20 ? "#8a4b00" : undefined
   return (
     <section aria-label={`${providerNames[provider]} usage`} className="w-fit max-w-full rounded-md bg-foreground px-3 py-1.5 text-xs text-background shadow-lg">
