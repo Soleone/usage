@@ -7,13 +7,13 @@ export function trayImage(reading: Reading, scale = 1) {
   const ctx = canvas.getContext("2d")!
   ctx.scale(scale, scale)
   ctx.globalAlpha = reading.asOf === undefined ? 1 : 0.62
-  const { label, week, usable } = reading.usage ? trayValues(reading.usage) : { label: "?", week: 0, usable: -1 }
+  const { label, week } = reading.usage ? trayValues(reading.usage) : { label: "?", week: 0 }
   ctx.font = "bold 13px Arial, sans-serif"
   ctx.textAlign = "center"
   ctx.lineWidth = 1
   ctx.strokeStyle = "#141417"
   ctx.strokeText(label, 8, 11)
-  ctx.fillStyle = usable === 0 ? "#ff9c9c" : usable > 0 && usable <= 20 ? "#ffd27b" : "#ffffff"
+  ctx.fillStyle = reading.provider === "anthropic" ? "#ef956f" : "#ffffff"
   ctx.fillText(label, 8, 11)
 
   if (reading.usage) {
@@ -22,7 +22,7 @@ export function trayImage(reading: Reading, scale = 1) {
     ctx.fillStyle = "#76767d"
     ctx.fillRect(1, 13, 14, 2)
     if (week > 0) {
-      ctx.fillStyle = reading.provider === "anthropic" ? "#ef956f" : "#ffffff"
+      ctx.fillStyle = "#ffffff"
       ctx.fillRect(1, 13, Math.max(1, Math.round(14 * week / 100)), 2)
     }
   }

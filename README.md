@@ -2,7 +2,7 @@
 
 A Windows notification-area icon for OpenAI and Anthropic subscription limits. It only reads usage. It does not run agents, sign in for you, or renew credentials.
 
-- **At a glance:** the number is 5-hour capacity left and the bar underneath is 7-day capacity left. `99` also covers a full 100%; if the week is empty, the number is `0` even when the 5-hour window has capacity. `?` means no reading. A faded icon means the last reading could not be refreshed.
+- **At a glance:** the number is 5-hour capacity left (white for OpenAI, orange for Anthropic). The neutral bar underneath is 7-day capacity left. `99` also covers a full 100%; if the week is empty, the number is `0` even when the 5-hour window has capacity. `?` means no reading. A faded icon means the last reading could not be refreshed.
 - **Left-click** for the shared usage tooltip, with exact percentages and reset times. Click away or press Escape to close it.
 - **Right-click** to switch providers, edit provider settings, or quit. Pin the icon in Windows taskbar settings if it appears in the overflow area.
 
