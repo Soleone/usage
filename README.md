@@ -12,6 +12,8 @@ A Windows notification-area icon for OpenAI and Anthropic subscription limits. I
 
 ## Windows x64
 
+Download `Usage-Tray-Windows-x64.zip` from [GitHub Releases](https://github.com/Soleone/usage/releases/latest). Extract the entire ZIP, then launch `Usage Tray.exe` inside the extracted folder. The release also includes a standalone `Usage-Tray-Preview.html` with sample data.
+
 Build with `pnpm pack:win`. Copy the whole `release/Usage Tray-win32-x64/` folder to a local Windows drive (not `\\wsl.localhost\…`) and start `Usage Tray.exe` inside it. It's portable, not a signed installer. Run `& '.\Usage Tray.exe' --demo` in PowerShell to try the native tray without reading credentials or contacting providers.
 
 ### Providers
@@ -42,3 +44,7 @@ Set `authFile` to an absolute path if the client stores credentials elsewhere, f
 This takes Kit's Vite/React/Tailwind and shadcn Base Nova conventions, and adapts `@soleone/usage-ring` for a 16px tray icon and a click-open popup. It does not bring in Kit's theme picker or Factory's job runner. Provider mappings follow Factory, with a Codex file option.
 
 Run `pnpm check` for type checking and provider/usage tests. Tests use fake client credentials and intercepted requests.
+
+## Releasing
+
+Update `version` in `package.json`, commit on `main`, then push `main` and a matching annotated `v<version>` tag. GitHub Actions checks the version, runs the tests, and publishes the portable Windows ZIP and HTML preview.
