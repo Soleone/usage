@@ -38,6 +38,7 @@ function update(next) {
 }
 
 async function refresh() {
+  clearTimeout(poll)
   const id = ++requestId
   const provider = selected
   if (sample) return update(sample[provider])
@@ -46,7 +47,11 @@ async function refresh() {
     update(readings.cached(provider) ?? { provider, message: 'Checking usage…' })
   }
   const next = await readings.read(provider, config.providers[provider])
-  if (id === requestId) update(next)
+  if (id !== requestId) return
+  update(next)
+  // Use a one-shot timer so neither the refresh jitter nor Retry-After is rounded to a minute tick.
+  const delay = Math.min(2 ** 31 - 1, Math.max(0, readings.nextRefreshAt(provider) - Date.now()))
+  poll = setTimeout(() => void refresh(), delay)
 }
 
 function showPopup() {
@@ -154,13 +159,12 @@ async function start() {
   })
   await popup.loadFile(fileURLToPath(new URL('../dist/index.html', import.meta.url)))
   void refresh()
-  if (!demo) poll = setInterval(() => void refresh(), 60_000)
 }
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('window-all-closed', () => app.quit())
-  app.on('before-quit', () => { clearInterval(poll); clearTimeout(hoverTimer); tray?.destroy() })
+  app.on('before-quit', () => { requestId++; clearTimeout(poll); clearTimeout(hoverTimer); tray?.destroy() })
   app.whenReady().then(start).catch((error) => {
     dialog.showErrorBox('Usage Tray', error.message)
     app.quit()

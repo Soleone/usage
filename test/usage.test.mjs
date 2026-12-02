@@ -74,6 +74,8 @@ test('switching providers shares pending reads, respects the refresh interval, a
   const start = Date.UTC(2026, 0, 1)
   let now = start
   t.mock.method(Date, 'now', () => now)
+  let random = 0.5
+  t.mock.method(Math, 'random', () => random)
   let openaiCalls = 0
   let anthropicCalls = 0
   const readings = usageReadings(async (url) => {
@@ -82,7 +84,7 @@ test('switching providers shares pending reads, respects the refresh interval, a
       return Response.json({ five_hour: null, seven_day: null })
     }
     switch (++openaiCalls) {
-      case 2: return new Response(null, { status: 429, headers: { 'Retry-After': new Date(now + 30 * minute).toUTCString() } })
+      case 2: return new Response(null, { status: 429, headers: { 'Retry-After': new Date(now + 2 * minute).toUTCString() } })
       case 3: return new Response(null, { status: 429 })
       default: return Response.json(codexUsage)
     }
@@ -92,7 +94,8 @@ test('switching providers shares pending reads, respects the refresh interval, a
   assert.equal(first.usage.fiveHour.left, 68)
   assert.deepEqual(second, first)
   await readings.read('anthropic', config)
-  now += 5 * minute - 1
+  assert.equal(readings.nextRefreshAt('openai'), start + minute + 5000)
+  now += minute + 5000 - 1
   assert.deepEqual(await readings.read('openai', config), first)
   assert.equal(openaiCalls, 1)
 
@@ -103,16 +106,20 @@ test('switching providers shares pending reads, respects the refresh interval, a
   assert.match(stale.message, /429/)
   assert.equal((await readings.read('anthropic', config)).usage.fiveHour.left, 100)
   assert.equal(anthropicCalls, 2)
-  now += 30 * minute - 1
+  assert.equal(readings.nextRefreshAt('openai'), now + 2 * minute + 10_000)
+  now += 2 * minute + 10_000 - 1
   assert.deepEqual(await readings.read('openai', config), stale)
   assert.equal(openaiCalls, 2)
 
   now++
+  random = 0.9
   assert.match((await readings.read('openai', config)).message, /429/)
-  now += 20 * minute - 1
+  assert.equal(readings.nextRefreshAt('openai'), now + 20 * minute + 14_000)
+  now += 20 * minute + 14_000 - 1
   assert.equal((await readings.read('openai', config)).asOf, start)
   assert.equal(openaiCalls, 3)
   now++
   assert.deepEqual(await readings.read('openai', config), first)
+  assert.equal(readings.nextRefreshAt('openai'), now + minute + 9000)
   assert.equal(openaiCalls, 4)
 })

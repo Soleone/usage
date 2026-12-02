@@ -3,13 +3,13 @@ import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 
 const minute = 60_000
-const refreshInterval = 5 * minute
+const jitter = (min, max) => min + Math.floor(Math.random() * (max - min + 1))
 
 class UsageRateLimit extends Error {
   constructor(retryAfter) {
     super('Usage rate limited (429).')
     const at = /^\d+$/.test(retryAfter) ? Date.now() + Number(retryAfter) * 1000 : Date.parse(retryAfter)
-    this.retryAt = Number.isFinite(at) ? at : 0
+    this.retryAt = Number.isFinite(at) ? at : null
   }
 }
 
@@ -107,6 +107,7 @@ export function usageReadings(request = fetch) {
   const entries = new Map()
   return {
     cached: provider => entries.get(provider)?.reading,
+    nextRefreshAt: provider => entries.get(provider).refreshAt,
     forget: provider => entries.delete(provider),
     read(provider, config) {
       const previous = entries.get(provider)
@@ -117,17 +118,18 @@ export function usageReadings(request = fetch) {
       entry.result = readUsage(provider, config, request).then(usage => {
         entry.at = Date.now()
         entry.rateLimits = 0
-        entry.refreshAt = entry.at + refreshInterval
+        entry.refreshAt = entry.at + minute + jitter(0, 10_000)
         entry.reading = { provider, usage }
         return entry.reading
       }, error => {
         const now = Date.now()
-        entry.refreshAt = now + refreshInterval
         let message = error.message
         if (error instanceof UsageRateLimit) {
           const backoff = Math.min(60 * minute, 10 * minute * 2 ** entry.rateLimits++)
-          entry.refreshAt = Math.max(now + backoff, error.retryAt)
+          entry.refreshAt = Math.max(now + minute, error.retryAt ?? now + backoff) + jitter(5_000, 15_000)
           message += ' Waiting to retry.'
+        } else {
+          entry.refreshAt = now + minute + jitter(0, 10_000)
         }
         entry.reading = { provider, usage: entry.reading?.usage, asOf: entry.at, message }
         return entry.reading
