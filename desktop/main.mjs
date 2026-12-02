@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { providerNames, sampleReadings, trayScales } from '../shared/usage.mjs'
-import { defaultConfig, parseConfig, readUsage } from './providers.mjs'
+import { defaultConfig, parseConfig, usageReadings } from './providers.mjs'
 
 const demo = process.argv.includes('--demo')
 const userData = join(app.getPath('appData'), demo ? 'Usage Tray Demo' : 'Usage Tray')
@@ -22,7 +22,7 @@ let poll
 let hoverTimer
 let requestId = 0
 let configError = false
-const last = new Map()
+const readings = usageReadings()
 
 async function loadConfig() {
   await writeFile(configFile, JSON.stringify(defaultConfig, null, 2) + '\n', { flag: 'wx' }).catch((error) => {
@@ -32,6 +32,7 @@ async function loadConfig() {
 }
 
 function update(next) {
+  if (reading === next) return
   reading = next
   popup.webContents.send('usage:updated', reading)
 }
@@ -39,23 +40,13 @@ function update(next) {
 async function refresh() {
   const id = ++requestId
   const provider = selected
-  const old = last.get(provider)
   if (sample) return update(sample[provider])
   if (configError) return update({ provider, message: 'Fix providers.json and reload providers from the tray menu.' })
-  if (reading.provider !== provider || !reading.usage) {
-    update(old
-      ? { provider, usage: old.usage, asOf: old.at }
-      : { provider, message: 'Checking usage…' })
+  if (reading.provider !== provider || (!reading.message && !reading.usage)) {
+    update(readings.cached(provider) ?? { provider, message: 'Checking usage…' })
   }
-  try {
-    const usage = await readUsage(provider, config.providers[provider])
-    if (id !== requestId) return
-    last.set(provider, { usage, at: Date.now() })
-    update({ provider, usage })
-  } catch (error) {
-    if (id !== requestId) return
-    update({ provider, usage: old?.usage, asOf: old?.at, message: error.message })
-  }
+  const next = await readings.read(provider, config.providers[provider])
+  if (id === requestId) update(next)
 }
 
 function showPopup() {
@@ -104,8 +95,8 @@ function openMenu() {
       { label: 'Reload providers', click: async () => {
         try {
           const next = await loadConfig()
-          for (const key of last.keys()) {
-            if (JSON.stringify(config.providers[key]) !== JSON.stringify(next.providers[key])) last.delete(key)
+          for (const key of Object.keys(config.providers)) {
+            if (JSON.stringify(config.providers[key]) !== JSON.stringify(next.providers[key])) readings.forget(key)
           }
           config = next
           configError = false

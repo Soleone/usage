@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { defaultConfig, normalizeUsage, parseConfig, readUsage } from '../desktop/providers.mjs'
+import { defaultConfig, normalizeUsage, parseConfig, readUsage, usageReadings } from '../desktop/providers.mjs'
 import { trayValues } from '../shared/usage.mjs'
 
 const reset = 1_800_000_000_000
@@ -62,4 +62,57 @@ test('reads existing client logins without refreshing them or following redirect
       return Response.json({ five_hour: null, seven_day: null })
     })
   }
+})
+
+test('switching providers shares pending reads, respects the refresh interval, and preserves stale quota on 429', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'usage-test-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const authFile = join(dir, 'auth.json')
+  await writeFile(authFile, JSON.stringify({ 'openai-codex': { access: 'fixture' }, anthropic: { access: 'fixture' } }))
+  const config = { source: 'pi', authFile }
+  const minute = 60_000
+  const start = Date.UTC(2026, 0, 1)
+  let now = start
+  t.mock.method(Date, 'now', () => now)
+  let openaiCalls = 0
+  let anthropicCalls = 0
+  const readings = usageReadings(async (url) => {
+    if (url.includes('anthropic')) {
+      anthropicCalls++
+      return Response.json({ five_hour: null, seven_day: null })
+    }
+    switch (++openaiCalls) {
+      case 2: return new Response(null, { status: 429, headers: { 'Retry-After': new Date(now + 30 * minute).toUTCString() } })
+      case 3: return new Response(null, { status: 429 })
+      default: return Response.json(codexUsage)
+    }
+  })
+
+  const [first, second] = await Promise.all([readings.read('openai', config), readings.read('openai', config)])
+  assert.equal(first.usage.fiveHour.left, 68)
+  assert.deepEqual(second, first)
+  await readings.read('anthropic', config)
+  now += 5 * minute - 1
+  assert.deepEqual(await readings.read('openai', config), first)
+  assert.equal(openaiCalls, 1)
+
+  now++
+  const stale = await readings.read('openai', config)
+  assert.deepEqual(stale.usage, first.usage)
+  assert.equal(stale.asOf, start)
+  assert.match(stale.message, /429/)
+  assert.equal((await readings.read('anthropic', config)).usage.fiveHour.left, 100)
+  assert.equal(anthropicCalls, 2)
+  now += 30 * minute - 1
+  assert.deepEqual(await readings.read('openai', config), stale)
+  assert.equal(openaiCalls, 2)
+
+  now++
+  assert.match((await readings.read('openai', config)).message, /429/)
+  now += 20 * minute - 1
+  assert.equal((await readings.read('openai', config)).asOf, start)
+  assert.equal(openaiCalls, 3)
+  now++
+  assert.deepEqual(await readings.read('openai', config), first)
+  assert.equal(openaiCalls, 4)
 })

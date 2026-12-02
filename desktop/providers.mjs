@@ -2,6 +2,17 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 
+const minute = 60_000
+const refreshInterval = 5 * minute
+
+class UsageRateLimit extends Error {
+  constructor(retryAfter) {
+    super('Usage rate limited (429).')
+    const at = /^\d+$/.test(retryAfter) ? Date.now() + Number(retryAfter) * 1000 : Date.parse(retryAfter)
+    this.retryAt = Number.isFinite(at) ? at : 0
+  }
+}
+
 const sources = {
   openai: ['pi', 'codex'],
   anthropic: ['claude-code', 'pi'],
@@ -80,12 +91,49 @@ export async function readUsage(provider, config, request = fetch) {
   try {
     response = await request(url, { headers, signal: AbortSignal.timeout(10_000), redirect: 'error' })
   } catch {
-    throw new Error('Could not reach the provider. Usage will retry in a minute.')
+    throw new Error('Could not reach the provider.')
   }
   if (response.status === 401 || response.status === 403) {
     throw new Error(`Usage access denied. Sign in again in ${config.source}.`)
   }
-  if (!response.ok) throw new Error(`Usage unavailable (${response.status}). Retrying in a minute.`)
+  if (response.status === 429) throw new UsageRateLimit(response.headers.get('Retry-After'))
+  if (!response.ok) throw new Error(`Usage unavailable (${response.status}).`)
   const data = await response.json().catch(() => null)
   return normalizeUsage(provider, data)
+}
+
+// Switching providers and polling both go through this cache, so neither can bypass a cooldown.
+export function usageReadings(request = fetch) {
+  const entries = new Map()
+  return {
+    cached: provider => entries.get(provider)?.reading,
+    forget: provider => entries.delete(provider),
+    read(provider, config) {
+      const previous = entries.get(provider)
+      if (previous && Date.now() < previous.refreshAt) return previous.result
+      const entry = {
+        reading: previous?.reading, at: previous?.at, rateLimits: previous?.rateLimits ?? 0, refreshAt: Infinity,
+      }
+      entry.result = readUsage(provider, config, request).then(usage => {
+        entry.at = Date.now()
+        entry.rateLimits = 0
+        entry.refreshAt = entry.at + refreshInterval
+        entry.reading = { provider, usage }
+        return entry.reading
+      }, error => {
+        const now = Date.now()
+        entry.refreshAt = now + refreshInterval
+        let message = error.message
+        if (error instanceof UsageRateLimit) {
+          const backoff = Math.min(60 * minute, 10 * minute * 2 ** entry.rateLimits++)
+          entry.refreshAt = Math.max(now + backoff, error.retryAt)
+          message += ' Waiting to retry.'
+        }
+        entry.reading = { provider, usage: entry.reading?.usage, asOf: entry.at, message }
+        return entry.reading
+      })
+      entries.set(provider, entry)
+      return entry.result
+    },
+  }
 }
