@@ -44,7 +44,7 @@ Right-click **Edit providers…** to open `%APPDATA%\Usage Tray\providers.json`.
 | Anthropic | `claude-code` | `.claude/.credentials.json` |
 | Anthropic | `pi` | `.pi/agent/auth.json` (`anthropic`) |
 
-Set `authFile` to an absolute path if the client stores credentials elsewhere, for example `"authFile": "C:/Users/you/.pi/agent/auth.json"`. For a client running in WSL, use a Windows-readable path; in JSON, UNC paths require escaped backslashes. Do not paste tokens into the settings file. Only the selected provider is polled, once a minute and on switch. The app reads the original file without modifying it and sends the token only to its corresponding provider. The usage endpoints are the same undocumented endpoints Factory uses; they can change or reject some accounts. If auth expires, sign in again in the source client.
+Set `authFile` to an absolute path if the client stores credentials elsewhere, for example `"authFile": "C:/Users/you/.pi/agent/auth.json"`. For a client running in WSL, use a Windows-readable path; in JSON, UNC paths require escaped backslashes. Do not paste tokens into the settings file. Only the selected provider is polled. The app reads the original file without modifying it and sends the token only to its corresponding provider. The usage endpoints are the same undocumented endpoints Factory uses; they can change or reject some accounts. If auth expires, sign in again in the source client.
 
 ## Development
 
