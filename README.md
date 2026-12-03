@@ -2,6 +2,8 @@
 
 See how much OpenAI and Anthropic subscription capacity you have left, right in the Windows tray.
 
+[Try it in your browser](https://usage.soleone.xyz)
+
 ![Browser tray preview switching from the sample OpenAI quota to Anthropic, then back through the provider menu.](docs/media/usage-tray.webp)
 
 ## Try it with sample quotas

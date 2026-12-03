@@ -7,6 +7,7 @@
   "stage": "product",
   "year": 2026,
   "repo": "https://github.com/Soleone/usage",
+  "live": "https://usage.soleone.xyz",
   "media": {
     "motion": "docs/media/usage-tray.webp",
     "capture": "pnpm media:capture"
