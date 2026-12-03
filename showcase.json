@@ -1,0 +1,34 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Soleone/showcase/main/schema/showcase.schema.json",
+  "title": "Usage Tray",
+  "pitch": "See how much OpenAI and Anthropic subscription capacity you have left, right in the Windows tray.",
+  "description": "The tiny number shows your five-hour balance, the bar shows your week, and hovering reveals when each resets. Click the icon to switch providers.",
+  "kind": "desktop-app",
+  "stage": "product",
+  "year": 2026,
+  "repo": "https://github.com/Soleone/usage",
+  "media": {
+    "motion": "docs/media/usage-tray.webp",
+    "capture": "pnpm media:capture"
+  },
+  "demo": {
+    "strategy": "hosted",
+    "local": "pnpm demo",
+    "externals": [
+      {
+        "name": "OpenAI and Anthropic subscriptions and usage endpoints",
+        "type": "service",
+        "seam": "Browser preview reads bundled sampleReadings instead of the desktop usage bridge",
+        "standIn": "canned",
+        "note": "Both providers show sample quotas and reset times; no account, credentials or provider calls are used."
+      },
+      {
+        "name": "Windows notification area",
+        "type": "app",
+        "seam": "Browser preview implements tray interactions around the shared icon and tooltip",
+        "standIn": "simulated",
+        "note": "The taskbar and provider menu are simulated; the icon and tooltip are the same code as in the Windows app."
+      }
+    ]
+  }
+}

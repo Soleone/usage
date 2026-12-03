@@ -24,6 +24,24 @@
   --destructive: #f87171;
 }
 
+/* Gilt tokens from @soleone/theme; Neutral remains the desktop and preview default. */
+:root[data-theme="gilt"] {
+  --background: #090a0c;
+  --foreground: #d8d1c0;
+  --popover: #090a0c;
+  --popover-foreground: #d8d1c0;
+  --primary: #d4af37;
+  --primary-foreground: #050607;
+  --muted: #181b20;
+  --muted-foreground: #948d7e;
+  --accent: #342d1b;
+  --accent-foreground: #f5ebd2;
+  --border: color-mix(in oklab, #716957 55%, transparent);
+  --input: #716957;
+  --ring: #d4af37;
+  --destructive: #bc6060;
+}
+
 @theme inline {
   --font-sans: "Geist Variable", sans-serif;
   --color-background: var(--background);

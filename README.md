@@ -1,21 +1,25 @@
 # Usage Tray
 
-A Windows notification-area icon for OpenAI and Anthropic subscription limits. It only reads usage. It does not run agents, sign in for you, or renew credentials.
+See how much OpenAI and Anthropic subscription capacity you have left, right in the Windows tray.
+
+![Browser tray preview switching from the sample OpenAI quota to Anthropic, then back through the provider menu.](docs/media/usage-tray.webp)
+
+## Try it with sample quotas
+
+Run the [local browser preview](#development) to see an OpenAI reading on the first screen. Hover or focus the tray icon for reset times. Click or tap it to switch to Anthropic, or right-click it (Shift+F10 on the focused icon) to pick a provider. The taskbar and menu are simulated; the preview uses the same icon and tooltip as the Windows app. It uses sample readings only, without signing in or contacting either provider.
+
+## Get the Windows app
+
+Download `Usage-Tray-Windows-x64.zip` from [GitHub Releases](https://github.com/Soleone/usage/releases/latest). Extract the entire ZIP, then launch `Usage Tray.exe` from the extracted folder. It is portable and unsigned. The release also includes an [offline preview](https://github.com/Soleone/usage/releases/latest/download/Usage-Tray-Preview.html).
+
+The Windows app only reads usage. It does not run agents, sign in for you, or renew credentials.
 
 - **At a glance:** the number is 5-hour capacity left (white for OpenAI, orange for Anthropic). The neutral bar underneath is 7-day capacity left. `99` also covers a full 100%; if the week is empty, the number is `0` even when the 5-hour window has capacity. `?` means no reading. A faded icon means the last reading could not be refreshed.
 - **Hover** for the shared usage tooltip, with exact percentages and reset times. Move away to close it.
 - **Left-click** to cycle through the configured providers.
 - **Right-click** to pick a provider directly, edit provider settings, or quit. Pin the icon in Windows taskbar settings if it appears in the overflow area.
 
-## Quick design review
-
-`pnpm install && pnpm review` builds `review/index.html`, a standalone HTML artifact with sample data. Open it directly in a browser, or run `pnpm dev`. Hover over the icon for details, left-click to cycle providers, or right-click (Shift+F10 on the focused icon) for the provider menu. The review uses the same icon rasterizer and tooltip markup as the Windows app; the taskbar and menu are simulated.
-
-## Windows x64
-
-Download `Usage-Tray-Windows-x64.zip` from [GitHub Releases](https://github.com/Soleone/usage/releases/latest). Extract the entire ZIP, then launch `Usage Tray.exe` inside the extracted folder. The release also includes a standalone `Usage-Tray-Preview.html` with sample data.
-
-Build with `pnpm pack:win`. Copy the whole `release/Usage Tray-win32-x64/` folder to a local Windows drive (not `\\wsl.localhost\…`) and start `Usage Tray.exe` inside it. It's portable, not a signed installer. Run `& '.\Usage Tray.exe' --demo` in PowerShell to try the native tray without reading credentials or contacting providers.
+Run `& '.\Usage Tray.exe' --demo` in PowerShell to try the native tray with sample quotas, without reading credentials or contacting providers.
 
 ### Providers
 
@@ -40,12 +44,20 @@ Right-click **Edit providers…** to open `%APPDATA%\Usage Tray\providers.json`.
 
 Set `authFile` to an absolute path if the client stores credentials elsewhere, for example `"authFile": "C:/Users/you/.pi/agent/auth.json"`. For a client running in WSL, use a Windows-readable path; in JSON, UNC paths require escaped backslashes. Do not paste tokens into the settings file. Only the selected provider is polled, once a minute and on switch. The app reads the original file without modifying it and sends the token only to its corresponding provider. The usage endpoints are the same undocumented endpoints Factory uses; they can change or reject some accounts. If auth expires, sign in again in the source client.
 
-## Reuse
+## Development
 
-This takes Kit's Vite/React/Tailwind and shadcn Base Nova conventions, and adapts `@soleone/usage-ring` for a 16px tray icon and a hover tooltip. It does not bring in Kit's theme picker or Factory's job runner. Provider mappings follow Factory, with a Codex file option.
+Install dependencies with `pnpm install --frozen-lockfile`, then run the browser preview:
 
-Run `pnpm check` for type checking and provider/usage tests. Tests use fake client credentials and intercepted requests.
+```sh
+pnpm demo
+```
 
-## Releasing
+Open [http://127.0.0.1:4313](http://127.0.0.1:4313). `pnpm review` builds the same preview as `review/index.html`, which can be opened from disk or served as a static site. `pnpm exec showcase capture .` regenerates and checks the README loop. It needs [agent-browser](https://github.com/vercel-labs/agent-browser) with Chromium installed, `ffmpeg` with WebP support, `ffprobe`, and port 4313 free.
+
+Run `pnpm check` for type checking and provider/usage tests with fake client credentials and intercepted requests. Use `pnpm pack:win` to build the Windows app. Copy the entire `release/Usage Tray-win32-x64/` folder to a local Windows drive (not `\\wsl.localhost\…`) before launching it.
+
+Usage Tray adapts `@soleone/usage-ring` for a 16px tray icon and tooltip. Provider mappings follow Factory, with a Codex file option.
+
+### Releasing
 
 Update `version` in `package.json`, commit on `main`, then push `main` and a matching annotated `v<version>` tag. GitHub Actions checks the version, runs the tests, and publishes the portable Windows ZIP and HTML preview.

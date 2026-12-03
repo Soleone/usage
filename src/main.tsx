@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { BatteryFull, ChevronUp, Volume2, Wifi } from "lucide-react"
+import { Corner, DownloadButton } from "@/components/live/corners"
 import { Button } from "@/components/ui/button"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import {
   ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuLabel,
   ContextMenuRadioGroup, ContextMenuRadioItem, ContextMenuTrigger,
@@ -35,35 +37,38 @@ function DesktopPopup({ bridge }: { bridge: TrayBridge }) {
   return reading && <main className="flex h-dvh items-end justify-end p-2 font-sans"><UsageTooltip {...reading} /></main>
 }
 
-function Review() {
+function TrayPreview() {
   const [now] = useState(() => new Date())
   const [samples] = useState(() => sampleReadings(now.getTime()))
   const [provider, setProvider] = useState<Provider>("openai")
-  const [showUsage, setShowUsage] = useState(false)
+  const [showUsage, setShowUsage] = useState(true)
   const reading = samples[provider]
   const icon = trayImage(reading, window.devicePixelRatio)
   return (
-    <main className="mx-auto flex min-h-dvh max-w-3xl flex-col justify-center gap-6 px-5 py-10 font-sans sm:px-10">
-      <header className="grid gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight">Usage in the Windows tray</h1>
-        <p className="text-sm text-muted-foreground">Hover to see resets. Left-click to cycle providers. Right-click for the provider menu.</p>
+    <main className="mx-auto flex min-h-dvh max-w-3xl flex-col justify-center gap-5 px-5 pt-10 pb-24 font-sans sm:px-10">
+      <header className="grid gap-1.5">
+        <h1 className="text-2xl font-semibold tracking-tight">Usage Tray</h1>
+        <p className="text-sm text-muted-foreground">Simulated Windows taskbar with sample quotas. No sign-in or provider requests.</p>
       </header>
       <section aria-label="Interactive taskbar preview" className="overflow-hidden rounded-lg border border-border bg-muted">
-        <div className="flex h-44 items-end justify-end p-4 sm:pr-40">
+        <div className="flex h-32 items-end justify-end p-4 sm:pr-40">
           {showUsage && <div id="usage-preview"><UsageTooltip {...reading} /></div>}
         </div>
         <div className="flex h-12 items-center justify-end gap-1 border-t border-border bg-background px-2 sm:px-4">
           <ChevronUp size={14} className="mx-2 text-muted-foreground" aria-hidden />
           <ContextMenu onOpenChange={(open) => { if (open) setShowUsage(false) }}>
             <ContextMenuTrigger render={
-              <Button variant="ghost" size="icon-sm" aria-describedby={showUsage ? "usage-preview" : undefined}
+              <Button variant="ghost" size="icon-sm" className="cursor-pointer bg-muted" aria-describedby={showUsage ? "usage-preview" : undefined}
                 aria-label={`${providerNames[provider]}: ${reading.usage?.fiveHour.left}% left for 5 hours, ${reading.usage?.sevenDay.left}% left for 7 days. Activate to cycle providers.`}
                 aria-keyshortcuts="Shift+F10"
                 onMouseEnter={() => setShowUsage(true)}
                 onMouseLeave={() => setShowUsage(false)}
                 onFocus={() => setShowUsage(true)}
                 onBlur={() => setShowUsage(false)}
-                onClick={() => setProvider((current) => current === "openai" ? "anthropic" : "openai")}
+                onClick={() => {
+                  setProvider((current) => current === "openai" ? "anthropic" : "openai")
+                  setShowUsage(true)
+                }}
                 onKeyDown={(event) => {
                   if (event.key === "Escape") setShowUsage(false)
                   if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return
@@ -77,7 +82,10 @@ function Review() {
             <ContextMenuContent side="top" align="end">
               <ContextMenuGroup>
                 <ContextMenuLabel>Provider</ContextMenuLabel>
-                <ContextMenuRadioGroup value={provider} onValueChange={setProvider}>
+                <ContextMenuRadioGroup value={provider} onValueChange={(next) => {
+                  setProvider(next)
+                  setShowUsage(true)
+                }}>
                   <ContextMenuRadioItem value="openai" closeOnClick>OpenAI</ContextMenuRadioItem>
                   <ContextMenuRadioItem value="anthropic" closeOnClick>Anthropic</ContextMenuRadioItem>
                 </ContextMenuRadioGroup>
@@ -93,14 +101,32 @@ function Review() {
           </div>
         </div>
       </section>
-      <footer className="flex flex-wrap justify-between gap-x-4 gap-y-2 text-xs text-muted-foreground">
-        <p><strong className="font-medium text-foreground">Number</strong> 5h left <span className="mx-1">·</span> <strong className="font-medium text-foreground">Bar</strong> 7d left</p>
-        <p>Sample data · No sign-in needed</p>
+      <footer className="grid gap-2 text-sm text-muted-foreground">
+        <p>Hover or focus the icon for resets. Click or tap to switch. Right-click or press Shift+F10 for the menu.</p>
+        <div className="flex flex-wrap justify-between gap-x-4 gap-y-2 text-xs">
+          <p><strong className="font-medium text-foreground">Number</strong> 5h left <span className="mx-1">·</span> <strong className="font-medium text-foreground">Bar</strong> 7d left</p>
+          <a className="underline underline-offset-4 hover:text-foreground" href="https://github.com/Soleone/usage">Source on GitHub</a>
+        </div>
       </footer>
+      <Corner side="left">
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+          Theme
+          <select className="rounded-md border border-input bg-background px-2 py-1 text-foreground focus-visible:outline-ring"
+            defaultValue="neutral" onChange={(event) => { document.documentElement.dataset.theme = event.currentTarget.value }}>
+            <option value="neutral">Neutral</option>
+            <option value="gilt">Gilt</option>
+          </select>
+        </label>
+      </Corner>
+      <Corner side="right">
+        <TooltipProvider>
+          <DownloadButton href="https://github.com/Soleone/usage/releases/latest" />
+        </TooltipProvider>
+      </Corner>
     </main>
   )
 }
 
 const bridge = window.usageTray
 if (!bridge) document.body.className = "bg-background text-foreground"
-createRoot(document.getElementById("root")!).render(bridge ? <DesktopPopup bridge={bridge} /> : <Review />)
+createRoot(document.getElementById("root")!).render(bridge ? <DesktopPopup bridge={bridge} /> : <TrayPreview />)

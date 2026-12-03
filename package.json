@@ -9,6 +9,8 @@
     "dev": "vite",
     "build": "vite build",
     "review": "vite build --mode review --outDir review",
+    "demo": "pnpm review && vite preview --outDir review --host 127.0.0.1 --port 4313 --strictPort",
+    "media:capture": "pnpm review && node scripts/capture-demo.mjs",
     "check": "tsc --noEmit && node --test",
     "pack:win": "pnpm build && node scripts/pack-win.mjs"
   },
@@ -18,11 +20,13 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.73.0",
+    "motion": "^14.14.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
+    "@soleone/showcase": "0.4.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",
