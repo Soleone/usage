@@ -1,0 +1,3 @@
+# Propagate cancellation from the interactive release version prompt.
+patchedDependencies:
+  release-it@21.2.0: patches/release-it@21.2.0.patch

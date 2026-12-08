@@ -12,7 +12,8 @@
     "demo": "pnpm review && vite preview --outDir review --host 127.0.0.1 --port 4313 --strictPort",
     "media:capture": "pnpm review && node scripts/capture-demo.mjs",
     "check": "tsc --noEmit && node --test",
-    "pack:win": "pnpm build && node scripts/pack-win.mjs"
+    "pack:win": "pnpm build && node scripts/pack-win.mjs",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -26,12 +27,14 @@
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
+    "@release-it/conventional-changelog": "^12.0.2",
     "@soleone/showcase": "0.4.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "release-it": "21.2.0",
     "shadcn": "^4.23.0",
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.4.0",

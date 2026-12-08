@@ -67,4 +67,6 @@ Usage Tray adapts `@soleone/usage-ring` for a 16px tray icon and tooltip. Provid
 
 ### Releasing
 
-Update `version` in `package.json`, commit on `main`, then push `main` and a matching annotated `v<version>` tag. GitHub Actions checks the version, runs the tests, and publishes the portable Windows ZIP and HTML preview.
+From a clean `main` branch with Git push access, run `pnpm release`. It prompts for a version bump, updates `package.json` and `CHANGELOG.md`, then commits, tags, and pushes. Use `pnpm release --dry-run` to preview without changing files or pushing.
+
+Follow **Actions → Release** on GitHub for the test results and publication of the portable Windows ZIP and HTML preview.
