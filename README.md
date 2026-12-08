@@ -25,13 +25,17 @@ Run `& '.\Usage Tray.exe' --demo` in PowerShell to try the native tray with samp
 
 ### Providers
 
-Right-click **Edit providers…** to open `%APPDATA%\Usage Tray\providers.json`. Save the file and choose **Reload providers**. Include only the providers you want in the menu. `defaultProvider` picks the startup selection. The default config is:
+On first launch, choose **Check Windows logins**. Usage Tray tries Codex then Pi for OpenAI, and Claude Code then Pi for Anthropic. It shows which logins returned live usage before you save them. A missing file means the client hasn't saved credentials at its usual location; a rejected login may need to be renewed by opening the client and using it, or signing in again there.
+
+For a client in WSL or a custom location, choose **Choose file…**, select the provider and client, and paste the full path into the file picker. For example, `\\wsl.localhost\Ubuntu\home\you\.claude\.credentials.json`. You can add another provider or retry setup any time from **Set up providers…** in the tray menu. Upgrading doesn't change your existing choices.
+
+For manual setup, right-click **Edit providers…** to open `%APPDATA%\Usage Tray\providers.json`. Save the file and choose **Reload providers**. Include only the providers you want in the menu. `defaultProvider` picks the startup selection. For example:
 
 ```json
 {
   "defaultProvider": "openai",
   "providers": {
-    "openai": { "source": "pi" },
+    "openai": { "source": "codex" },
     "anthropic": { "source": "claude-code" }
   }
 }
@@ -44,7 +48,7 @@ Right-click **Edit providers…** to open `%APPDATA%\Usage Tray\providers.json`.
 | Anthropic | `claude-code` | `.claude/.credentials.json` |
 | Anthropic | `pi` | `.pi/agent/auth.json` (`anthropic`) |
 
-Set `authFile` to an absolute path if the client stores credentials elsewhere, for example `"authFile": "C:/Users/you/.pi/agent/auth.json"`. For a client running in WSL, use a Windows-readable path; in JSON, UNC paths require escaped backslashes. Do not paste tokens into the settings file. Only the selected provider is polled. The app reads the original file without modifying it and sends the token only to its corresponding provider. The usage endpoints are the same undocumented endpoints Factory uses; they can change or reject some accounts. If auth expires, sign in again in the source client.
+Set `authFile` to an absolute path if the client stores credentials elsewhere, for example `"authFile": "C:/Users/you/.pi/agent/auth.json"`. For a client running in WSL, use a Windows-readable path; in JSON, UNC paths require escaped backslashes. Do not paste tokens into the settings file. Only the selected provider is polled. The app reads the original file without modifying it and sends the token only to its corresponding provider. The usage endpoints are the same undocumented endpoints Factory uses; they can change or reject some accounts. If auth expires, open the source client to renew it or sign in again there.
 
 ## Development
 

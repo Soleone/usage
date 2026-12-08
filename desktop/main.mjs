@@ -4,7 +4,8 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { providerNames, sampleReadings, trayScales } from '../shared/usage.mjs'
-import { defaultConfig, parseConfig, usageReadings } from './providers.mjs'
+import { demoConfig, emptyConfig, parseConfig, usageReadings } from './providers.mjs'
+import { chooseLogins } from './setup.mjs'
 
 const demo = process.argv.includes('--demo')
 const userData = join(app.getPath('appData'), demo ? 'Usage Tray Demo' : 'Usage Tray')
@@ -12,9 +13,9 @@ const configFile = join(userData, 'providers.json')
 mkdirSync(userData, { recursive: true })
 app.setPath('userData', userData)
 const sample = demo ? sampleReadings() : null
-let config = defaultConfig
+let config = demo ? demoConfig : emptyConfig
 let selected = config.defaultProvider
-let reading = sample?.[selected] ?? { provider: selected, message: 'Checking usage…' }
+let reading = sample?.[selected] ?? { provider: 'openai', message: 'Checking usage…' }
 let popup
 let tray
 let menu
@@ -22,13 +23,46 @@ let poll
 let hoverTimer
 let requestId = 0
 let configError = false
+let setupOpen = false
 const readings = usageReadings()
 
 async function loadConfig() {
-  await writeFile(configFile, JSON.stringify(defaultConfig, null, 2) + '\n', { flag: 'wx' }).catch((error) => {
-    if (error.code !== 'EEXIST') throw error
-  })
-  return parseConfig(JSON.parse((await readFile(configFile, 'utf8')).replace(/^\uFEFF/, '')))
+  const created = await writeFile(configFile, JSON.stringify(emptyConfig, null, 2) + '\n', { flag: 'wx' }).then(
+    () => true,
+    error => {
+      if (error.code === 'EEXIST') return false
+      throw error
+    },
+  )
+  const value = parseConfig(JSON.parse((await readFile(configFile, 'utf8')).replace(/^\uFEFF/, '')))
+  return { value, created }
+}
+
+function applyConfig(next) {
+  config = next
+  configError = false
+  if (!Object.hasOwn(config.providers, selected)) selected = config.defaultProvider
+}
+
+async function setupProviders() {
+  if (setupOpen) return
+  setupOpen = true
+  hidePopup()
+  try {
+    const working = await chooseLogins(readings)
+    if (!working) return
+    const next = {
+      defaultProvider: config.defaultProvider ?? Object.keys(working)[0],
+      providers: { ...config.providers, ...working },
+    }
+    await writeFile(configFile, JSON.stringify(next, null, 2) + '\n')
+    applyConfig(next)
+    void refresh()
+  } catch {
+    dialog.showErrorBox('Usage Tray setup', 'Could not finish setup. Check that providers.json is writable, then try Set up providers again.')
+  } finally {
+    setupOpen = false
+  }
 }
 
 function update(next) {
@@ -37,20 +71,20 @@ function update(next) {
   popup.webContents.send('usage:updated', reading)
 }
 
-async function refresh() {
+async function refresh(retry = false) {
   clearTimeout(poll)
   const id = ++requestId
-  const provider = selected
+  const provider = selected ?? 'openai'
   if (sample) return update(sample[provider])
   if (configError) return update({ provider, message: 'Fix providers.json and reload providers from the tray menu.' })
-  if (reading.provider !== provider || (!reading.message && !reading.usage)) {
-    update(readings.cached(provider) ?? { provider, message: 'Checking usage…' })
-  }
-  const next = await readings.read(provider, config.providers[provider])
+  if (!selected) return update({ provider, message: 'Click to set up a provider.' })
+  const entry = config.providers[provider]
+  update(readings.cached(provider, entry) ?? { provider, message: 'Checking usage…' })
+  const next = await readings.read(provider, entry, { retry })
   if (id !== requestId) return
   update(next)
   // Use a one-shot timer so neither the refresh jitter nor Retry-After is rounded to a minute tick.
-  const delay = Math.min(2 ** 31 - 1, Math.max(0, readings.nextRefreshAt(provider) - Date.now()))
+  const delay = Math.min(2 ** 31 - 1, Math.max(0, readings.nextRefreshAt(provider, entry) - Date.now()))
   poll = setTimeout(() => void refresh(), delay)
 }
 
@@ -81,33 +115,30 @@ function selectProvider(provider) {
 
 function cycleProvider() {
   const providers = Object.keys(config.providers)
-  selectProvider(providers[(providers.indexOf(selected) + 1) % providers.length])
+  if (!providers.length && !configError) return void setupProviders()
+  if (providers.length) selectProvider(providers[(providers.indexOf(selected) + 1) % providers.length])
 }
 
 function openMenu() {
+  if (setupOpen) return
   hidePopup()
   menu = Menu.buildFromTemplate([
     ...Object.keys(config.providers).map((provider) => ({
       label: providerNames[provider], type: 'radio', checked: selected === provider,
       click: () => selectProvider(provider),
     })),
-    { type: 'separator' },
+    ...(selected ? [{ type: 'separator' }] : []),
     ...(!demo ? [
+      { label: 'Set up providers…', enabled: !configError, click: () => void setupProviders() },
       { label: 'Edit providers…', click: async () => {
         const error = await shell.openPath(configFile)
         if (error) dialog.showErrorBox('Usage Tray settings', `Open this file in a text editor:\n${configFile}`)
       } },
       { label: 'Reload providers', click: async () => {
         try {
-          const next = await loadConfig()
-          for (const key of Object.keys(config.providers)) {
-            if (JSON.stringify(config.providers[key]) !== JSON.stringify(next.providers[key])) readings.forget(key)
-          }
-          config = next
-          configError = false
-          if (!Object.hasOwn(config.providers, selected)) selected = config.defaultProvider
-          reading = { provider: selected }
-          void refresh()
+          const { value } = await loadConfig()
+          applyConfig(value)
+          void refresh(true)
         } catch {
           dialog.showErrorBox('Usage Tray settings', 'Could not load providers.json. Check its JSON, sources and defaultProvider. Previous settings are still active.')
         }
@@ -120,11 +151,13 @@ function openMenu() {
 }
 
 async function start() {
+  let firstRun = false
   if (!demo) {
     try {
-      config = await loadConfig()
-      selected = config.defaultProvider
-      reading = { provider: selected, message: 'Checking usage…' }
+      const { value, created } = await loadConfig()
+      firstRun = created
+      applyConfig(value)
+      if (selected) reading = { provider: selected, message: 'Checking usage…' }
     } catch {
       configError = true
     }
@@ -159,6 +192,7 @@ async function start() {
   })
   await popup.loadFile(fileURLToPath(new URL('../dist/index.html', import.meta.url)))
   void refresh()
+  if (firstRun) void setupProviders()
 }
 
 if (!app.requestSingleInstanceLock()) app.quit()

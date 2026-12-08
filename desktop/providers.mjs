@@ -13,19 +13,25 @@ class UsageRateLimit extends Error {
   }
 }
 
-const sources = {
-  openai: ['pi', 'codex'],
+export const sources = {
+  openai: ['codex', 'pi'],
   anthropic: ['claude-code', 'pi'],
 }
 
-export const defaultConfig = {
+export const sourceNames = { codex: 'Codex', pi: 'Pi', 'claude-code': 'Claude Code' }
+export const emptyConfig = { defaultProvider: null, providers: {} }
+
+export const demoConfig = {
   defaultProvider: 'openai',
   providers: { openai: { source: 'pi' }, anthropic: { source: 'claude-code' } },
 }
 
 export function parseConfig(config) {
-  const providers = Object.entries(config?.providers ?? {})
-  if (!providers.length) throw new Error('Configure at least one provider.')
+  if (!config?.providers || typeof config.providers !== 'object' || Array.isArray(config.providers)) {
+    throw new Error('providers must be an object.')
+  }
+  const providers = Object.entries(config.providers)
+  if (!providers.length && config.defaultProvider === null) return config
   for (const [provider, entry] of providers) {
     if (!Object.hasOwn(sources, provider) || !sources[provider].includes(entry?.source)) {
       throw new Error('Use a supported provider and credential source.')
@@ -50,13 +56,14 @@ async function credentials(provider, { source, authFile = join(homedir(), ...pat
   let auth
   try {
     auth = JSON.parse((await readFile(authFile, 'utf8')).replace(/^\uFEFF/, ''))
-  } catch {
-    throw new Error(`Cannot read ${source} credentials. Sign in there or check authFile in settings.`)
+  } catch (error) {
+    if (error.code === 'ENOENT') throw new Error(`Credentials file not found. Sign in to ${sourceNames[source]} or choose the credentials file.`)
+    throw new Error(`Cannot read the credentials file. Check the path and that the file is valid JSON.`)
   }
   const token = source === 'pi' ? auth?.[provider === 'openai' ? 'openai-codex' : 'anthropic']?.access
     : source === 'codex' ? auth?.tokens?.access_token : auth?.claudeAiOauth?.accessToken
   if (typeof token !== 'string' || !token.trim()) {
-    throw new Error(`No subscription login in ${source}. Sign in there first.`)
+    throw new Error(`No subscription login in this file. Sign in to ${sourceNames[source]} with your subscription.`)
   }
   const accountId = source === 'pi' ? auth?.['openai-codex']?.accountId : auth?.tokens?.account_id
   return { token, accountId }
@@ -94,7 +101,7 @@ export async function readUsage(provider, config, request = fetch) {
     throw new Error('Could not reach the provider.')
   }
   if (response.status === 401 || response.status === 403) {
-    throw new Error(`Usage access denied. Sign in again in ${config.source}.`)
+    throw new Error(`Login rejected (${response.status}). Open ${sourceNames[config.source]} to renew it or sign in again.`)
   }
   if (response.status === 429) throw new UsageRateLimit(response.headers.get('Retry-After'))
   if (!response.ok) throw new Error(`Usage unavailable (${response.status}).`)
@@ -102,16 +109,18 @@ export async function readUsage(provider, config, request = fetch) {
   return normalizeUsage(provider, data)
 }
 
-// Switching providers and polling both go through this cache, so neither can bypass a cooldown.
+// Share readings and cooldowns between setup and polling for the same credential source.
 export function usageReadings(request = fetch) {
   const entries = new Map()
+  const keyFor = (provider, { source, authFile }) => JSON.stringify([provider, source, authFile])
   return {
-    cached: provider => entries.get(provider)?.reading,
-    nextRefreshAt: provider => entries.get(provider).refreshAt,
-    forget: provider => entries.delete(provider),
-    read(provider, config) {
-      const previous = entries.get(provider)
-      if (previous && Date.now() < previous.refreshAt) return previous.result
+    cached: (provider, config) => entries.get(keyFor(provider, config))?.reading,
+    nextRefreshAt: (provider, config) => entries.get(keyFor(provider, config)).refreshAt,
+    read(provider, config, { retry = false } = {}) {
+      const key = keyFor(provider, config)
+      const previous = entries.get(key)
+      const retryable = previous?.reading?.message && !previous.reading.rateLimited && previous.refreshAt !== Infinity
+      if (previous && Date.now() < previous.refreshAt && !(retry && retryable)) return previous.result
       const entry = {
         reading: previous?.reading, at: previous?.at, rateLimits: previous?.rateLimits ?? 0, refreshAt: Infinity,
       }
@@ -124,18 +133,31 @@ export function usageReadings(request = fetch) {
       }, error => {
         const now = Date.now()
         let message = error.message
-        if (error instanceof UsageRateLimit) {
+        const rateLimited = error instanceof UsageRateLimit
+        if (rateLimited) {
           const backoff = Math.min(60 * minute, 10 * minute * 2 ** entry.rateLimits++)
           entry.refreshAt = Math.max(now + minute, error.retryAt ?? now + backoff) + jitter(5_000, 15_000)
           message += ' Waiting to retry.'
         } else {
           entry.refreshAt = now + minute + jitter(0, 10_000)
         }
-        entry.reading = { provider, usage: entry.reading?.usage, asOf: entry.at, message }
+        entry.reading = { provider, usage: entry.reading?.usage, asOf: entry.at, message, rateLimited }
         return entry.reading
       })
-      entries.set(provider, entry)
+      entries.set(key, entry)
       return entry.result
     },
   }
+}
+
+export function findLocalLogins(readings) {
+  return Promise.all(Object.entries(sources).map(async ([provider, candidates]) => {
+    const attempts = []
+    for (const source of candidates) {
+      const reading = await readings.read(provider, { source }, { retry: true })
+      attempts.push({ source, reading })
+      if (!reading.message || reading.rateLimited) break
+    }
+    return { provider, attempts }
+  }))
 }
