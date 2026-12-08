@@ -19,7 +19,8 @@ The Windows app only reads usage. It does not run agents, sign in for you, or re
 - **At a glance:** the number is 5-hour capacity left (white for OpenAI, orange for Anthropic). The neutral bar underneath is 7-day capacity left. `99` also covers a full 100%; if the week is empty, the number is `0` even when the 5-hour window has capacity. `?` means no reading. A faded icon means the last reading could not be refreshed.
 - **Hover** for the shared usage tooltip, with exact percentages and reset times. Move away to close it.
 - **Left-click** to cycle through the configured providers.
-- **Right-click** to pick a provider directly, edit provider settings, or quit. Pin the icon in Windows taskbar settings if it appears in the overflow area.
+- **Right-click** to pick a provider directly, edit provider settings, check for updates, or quit. Pin the icon in Windows taskbar settings if it appears in the overflow area.
+- **Check for updates…** compares your version with the latest GitHub release. If a newer version is available, you can open its release page to download the ZIP. Nothing is installed automatically.
 
 Run `& '.\Usage Tray.exe' --demo` in PowerShell to try the native tray with sample quotas, without reading credentials or contacting providers.
 

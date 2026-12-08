@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { providerNames, sampleReadings, trayScales } from '../shared/usage.mjs'
 import { demoConfig, emptyConfig, parseConfig, usageReadings } from './providers.mjs'
 import { chooseLogins } from './setup.mjs'
+import { findUpdate } from './updates.mjs'
 
 const demo = process.argv.includes('--demo')
 const userData = join(app.getPath('appData'), demo ? 'Usage Tray Demo' : 'Usage Tray')
@@ -24,6 +25,7 @@ let hoverTimer
 let requestId = 0
 let configError = false
 let setupOpen = false
+let checkingUpdates = false
 const readings = usageReadings()
 
 async function loadConfig() {
@@ -119,6 +121,29 @@ function cycleProvider() {
   if (providers.length) selectProvider(providers[(providers.indexOf(selected) + 1) % providers.length])
 }
 
+async function checkForUpdates() {
+  checkingUpdates = true
+  const title = 'Usage Tray updates'
+  const current = app.getVersion()
+  try {
+    const update = await findUpdate(current)
+    if (!update) {
+      await dialog.showMessageBox({ title, message: 'Usage Tray is up to date.', detail: `Installed version: ${current}` })
+      return
+    }
+    const { response } = await dialog.showMessageBox({
+      title, message: `Usage Tray ${update.version} is available.`,
+      detail: `Installed version: ${current}\nDownload the new portable ZIP from GitHub Releases.`,
+      buttons: ['Open release page', 'Close'], cancelId: 1, noLink: true,
+    })
+    if (response === 0) await shell.openExternal(update.url)
+  } catch {
+    dialog.showErrorBox(title, 'Could not check for updates or open the release page. Try again or visit github.com/Soleone/usage/releases.')
+  } finally {
+    checkingUpdates = false
+  }
+}
+
 function openMenu() {
   if (setupOpen) return
   hidePopup()
@@ -144,6 +169,7 @@ function openMenu() {
         }
       } },
       { type: 'separator' },
+      { label: 'Check for updates…', enabled: !checkingUpdates, click: () => void checkForUpdates() },
     ] : []),
     { label: 'Quit', click: () => app.quit() },
   ])
