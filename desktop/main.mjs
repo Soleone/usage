@@ -189,7 +189,7 @@ async function start() {
     }
   }
   popup = new BrowserWindow({
-    width: 310, height: 140, show: false, frame: false, transparent: true,
+    width: 310, height: 180, show: false, frame: false, transparent: true,
     alwaysOnTop: true, focusable: false, resizable: false, skipTaskbar: true, hasShadow: false,
     webPreferences: { preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)), sandbox: true },
   })

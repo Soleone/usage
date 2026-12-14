@@ -51,7 +51,7 @@ function TrayPreview() {
         <p className="text-sm text-muted-foreground">Simulated Windows taskbar with sample quotas. No sign-in or provider requests.</p>
       </header>
       <section aria-label="Interactive taskbar preview" className="overflow-hidden rounded-lg border border-border bg-muted">
-        <div className="flex h-32 items-end justify-end p-4 sm:pr-40">
+        <div className="flex h-44 items-end justify-end p-4 sm:pr-40">
           {showUsage && <div id="usage-preview"><UsageTooltip {...reading} /></div>}
         </div>
         <div className="flex h-12 items-center justify-end gap-1 border-t border-border bg-background px-2 sm:px-4">

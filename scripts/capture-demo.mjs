@@ -9,11 +9,8 @@ const exec = promisify(execFile)
 const browser = (...args) => exec('agent-browser', ['--session', `usage-tray-capture-${process.pid}`, ...args])
 const waitFor = (expression) => browser('wait', '--fn', expression, '--timeout', '10000')
 const tray = '[aria-keyshortcuts="Shift+F10"]'
-const showsUsage = (provider, fiveHour, sevenDay) => `(() => {
-  const text = document.querySelector('#usage-preview [aria-label="${provider} usage"]')?.textContent
-  return text?.includes('${fiveHour}% left') && text.includes('${sevenDay}% left')
-})()`
-const openAI = showsUsage('OpenAI', 68, 84)
+const showsUsage = (provider, sevenDay) => `document.querySelector('#usage-preview [aria-label="${provider} usage"]')?.textContent.includes('${sevenDay}% left')`
+const openAI = showsUsage('OpenAI', 84)
 const host = '127.0.0.1'
 const port = 4313
 const server = await preview({ build: { outDir: 'review' }, preview: { host, port, strictPort: true } })
@@ -31,7 +28,7 @@ try {
   await browser('wait', '2300')
   await browser('hover', tray)
   await browser('click', tray)
-  await waitFor(showsUsage('Anthropic', 17, 52))
+  await waitFor(showsUsage('Anthropic', 52))
   await browser('wait', '2500')
   await browser('press', 'Shift+F10')
   await waitFor(`document.querySelector('[role="menuitemradio"][aria-checked="true"]')?.textContent.trim() === 'Anthropic'`)
