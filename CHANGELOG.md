@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0](https://github.com/Soleone/usage/compare/v0.1.4...v0.2.0) (2026-12-15)
+
+### Bug Fixes
+
+* raise the tray tooltip above other windows on hover ([a246f64](https://github.com/Soleone/usage/commit/a246f646bf106527ceeca33ada3ca7c9141493b8))
+
 ## [0.1.4](https://github.com/Soleone/usage/compare/v0.1.3...v0.1.4) (2026-12-14)
 
 ### Features
