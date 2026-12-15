@@ -102,6 +102,8 @@ function showPopup() {
   const y = Math.max(workArea.y, Math.min(workArea.y + workArea.height - height, anchorY))
   popup.setPosition(x, y)
   popup.showInactive()
+  // Windows can leave an always-on-top window behind normal ones, and showInactive doesn't raise it.
+  popup.moveTop()
 }
 
 function hidePopup() {
