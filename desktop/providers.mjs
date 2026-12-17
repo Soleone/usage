@@ -3,13 +3,16 @@ import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 
 const minute = 60_000
+// Anthropic's usage endpoint rate limits sustained polling.
+const refreshInterval = { openai: minute, anthropic: 5 * minute }
 const jitter = (min, max) => min + Math.floor(Math.random() * (max - min + 1))
 
 class UsageRateLimit extends Error {
   constructor(retryAfter) {
     super('Usage rate limited (429).')
     const at = /^\d+$/.test(retryAfter) ? Date.now() + Number(retryAfter) * 1000 : Date.parse(retryAfter)
-    this.retryAt = Number.isFinite(at) ? at : null
+    // Anthropic sends Retry-After: 0 while still limited. Treat it as no hint, so the backoff applies.
+    this.retryAt = at > Date.now() ? at : null
   }
 }
 
@@ -127,7 +130,7 @@ export function usageReadings(request = fetch) {
       entry.result = readUsage(provider, config, request).then(usage => {
         entry.at = Date.now()
         entry.rateLimits = 0
-        entry.refreshAt = entry.at + minute + jitter(0, 10_000)
+        entry.refreshAt = entry.at + refreshInterval[provider] + jitter(0, 10_000)
         entry.reading = { provider, usage }
         return entry.reading
       }, error => {

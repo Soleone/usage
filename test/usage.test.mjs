@@ -152,7 +152,7 @@ test('switching providers shares pending reads, respects the refresh interval, a
   assert.equal(stale.asOf, start)
   assert.match(stale.message, /429/)
   assert.equal((await readings.read('anthropic', config)).usage.fiveHour.left, 100)
-  assert.equal(anthropicCalls, 2)
+  assert.equal(anthropicCalls, 1)
   assert.equal(readings.nextRefreshAt('openai', config), now + 2 * minute + 10_000)
   now += 2 * minute + 10_000 - 1
   assert.deepEqual(await readings.read('openai', config), stale)
@@ -169,4 +169,22 @@ test('switching providers shares pending reads, respects the refresh interval, a
   assert.deepEqual(await readings.read('openai', config), first)
   assert.equal(readings.nextRefreshAt('openai', config), now + minute + 9000)
   assert.equal(openaiCalls, 4)
+})
+
+test('Retry-After: 0 still backs off, doubling on each rate limit', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'usage-test-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const authFile = join(dir, 'auth.json')
+  await writeFile(authFile, JSON.stringify({ anthropic: { access: 'fixture' } }))
+  const config = { source: 'pi', authFile }
+  const minute = 60_000
+  let now = Date.UTC(2026, 0, 1)
+  t.mock.method(Date, 'now', () => now)
+  t.mock.method(Math, 'random', () => 0)
+  const readings = usageReadings(async () => new Response(null, { status: 429, headers: { 'Retry-After': '0' } }))
+  for (const wait of [10, 20, 40, 60, 60]) {
+    await readings.read('anthropic', config)
+    assert.equal(readings.nextRefreshAt('anthropic', config), now + wait * minute + 5000)
+    now = readings.nextRefreshAt('anthropic', config)
+  }
 })

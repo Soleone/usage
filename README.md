@@ -16,7 +16,7 @@ Download `Usage-Tray-Windows-x64.zip` from [GitHub Releases](https://github.com/
 
 The Windows app only reads usage. It does not run agents, sign in for you, or renew credentials.
 
-- **At a glance:** the number is 5-hour capacity left (white for OpenAI, orange for Anthropic). The neutral bar underneath is 7-day capacity left. `99` also covers a full 100%; if the week is empty, the number is `0` even when the 5-hour window has capacity. `?` means no reading. A faded icon means the last reading could not be refreshed.
+- **At a glance:** the number is 5-hour capacity left (white for OpenAI, orange for Anthropic). The neutral bar underneath is 7-day capacity left. `99` also covers a full 100%; if the week is empty, the number is `0` even when the 5-hour window has capacity. `?` means no reading. A faded icon means the last reading could not be refreshed; after 30 minutes without a new one, the number becomes `?` and the tooltip keeps the old reading with its time.
 - **Hover** for the shared usage tooltip, with exact percentages and reset times. Move away to close it.
 - **Left-click** to cycle through the configured providers.
 - **Right-click** to pick a provider directly, edit provider settings, check for updates, or quit. Pin the icon in Windows taskbar settings if it appears in the overflow area.
@@ -49,7 +49,7 @@ For manual setup, right-click **Edit providers…** to open `%APPDATA%\Usage Tra
 | Anthropic | `claude-code` | `.claude/.credentials.json` |
 | Anthropic | `pi` | `.pi/agent/auth.json` (`anthropic`) |
 
-Set `authFile` to an absolute path if the client stores credentials elsewhere, for example `"authFile": "C:/Users/you/.pi/agent/auth.json"`. For a client running in WSL, use a Windows-readable path; in JSON, UNC paths require escaped backslashes. Do not paste tokens into the settings file. Only the selected provider is polled. The app reads the original file without modifying it and sends the token only to its corresponding provider. The usage endpoints are the same undocumented endpoints Factory uses; they can change or reject some accounts. If auth expires, open the source client to renew it or sign in again there.
+Set `authFile` to an absolute path if the client stores credentials elsewhere, for example `"authFile": "C:/Users/you/.pi/agent/auth.json"`. For a client running in WSL, use a Windows-readable path; in JSON, UNC paths require escaped backslashes. Do not paste tokens into the settings file. Only the selected provider is polled, about every minute for OpenAI and every 5 minutes for Anthropic, which rate limits frequent checks. The app reads the original file without modifying it and sends the token only to its corresponding provider. The usage endpoints are the same undocumented endpoints Factory uses; they can change or reject some accounts. If auth expires, open the source client to renew it or sign in again there.
 
 ## Development
 
