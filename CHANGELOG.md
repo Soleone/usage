@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.1](https://github.com/Soleone/usage/compare/v0.2.0...v0.2.1) (2026-12-17)
+
+### Bug Fixes
+
+* back off on Retry-After 0 and stop showing outdated quota in the tray ([bc413d6](https://github.com/Soleone/usage/commit/bc413d6afcf18d5fdf9251ab34e6f4bf5806b4bc))
+
 ## [0.2.0](https://github.com/Soleone/usage/compare/v0.1.4...v0.2.0) (2026-12-15)
 
 ### Bug Fixes
