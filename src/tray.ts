@@ -23,7 +23,10 @@ const errorBox = (title: string, text: string) => message(text, { title, kind: "
 export async function startTray(show: (reading: Reading) => void) {
   const demo = await invoke<boolean>("demo")
   const configFile = await join(await dataDir(), "Usage Tray", "providers.json")
-  const readings = usageReadings({ home: await homeDir(), readText, request: fetch })
+  // The http plugin adds the webview's Origin by default, and Anthropic rejects OAuth calls that carry one (401).
+  // An empty Origin tells the plugin to drop it.
+  const request = ((url, init) => fetch(url, { ...init, headers: { ...init?.headers, Origin: "" } })) as typeof fetch
+  const readings = usageReadings({ home: await homeDir(), readText, request })
   const sample = demo ? sampleReadings() : null
   let config = (demo ? demoConfig : emptyConfig) as Config
   let selected = config.defaultProvider
