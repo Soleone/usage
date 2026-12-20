@@ -1,0 +1,214 @@
+import { invoke } from "@tauri-apps/api/core"
+import { getVersion } from "@tauri-apps/api/app"
+import { CheckMenuItem, Menu, MenuItem, PredefinedMenuItem } from "@tauri-apps/api/menu"
+import { dataDir, homeDir, join } from "@tauri-apps/api/path"
+import { TrayIcon, type TrayIconEvent } from "@tauri-apps/api/tray"
+import { cursorPosition, getCurrentWindow, monitorFromPoint, PhysicalPosition } from "@tauri-apps/api/window"
+import { message } from "@tauri-apps/plugin-dialog"
+import { fetch } from "@tauri-apps/plugin-http"
+import { openPath } from "@tauri-apps/plugin-opener"
+import { check, type Update } from "@tauri-apps/plugin-updater"
+import { providerNames, sampleReadings, type Provider, type Reading } from "../shared/usage.mjs"
+import { demoConfig, emptyConfig, parseConfig, usageReadings } from "./providers.mjs"
+import { chooseLogins } from "./setup"
+import { trayImage } from "./tray-image"
+
+type Config = { defaultProvider: Provider | null, providers: Partial<Record<Provider, { source: string, authFile?: string }>> }
+
+const popup = getCurrentWindow()
+const readText = (path: string) => invoke<string | null>("read_text", { path })
+const errorBox = (title: string, text: string) => message(text, { title, kind: "error" })
+
+/** Runs the tray from the hidden popup window; `show` renders the reading the popup displays. */
+export async function startTray(show: (reading: Reading) => void) {
+  const demo = await invoke<boolean>("demo")
+  const configFile = await join(await dataDir(), "Usage Tray", "providers.json")
+  const readings = usageReadings({ home: await homeDir(), readText, request: fetch })
+  const sample = demo ? sampleReadings() : null
+  let config = (demo ? demoConfig : emptyConfig) as Config
+  let selected = config.defaultProvider
+  let reading: Reading = sample?.[selected!] ?? { provider: "openai", message: "Checking usage…" }
+  let poll: ReturnType<typeof setTimeout> | undefined
+  let hoverTimer: ReturnType<typeof setTimeout> | undefined
+  let requestId = 0
+  let configError = false
+  let setupOpen = false
+  let update: Update | null = null
+
+  async function loadConfig() {
+    const text = await readText(configFile)
+    if (text === null) await invoke("write_text", { path: configFile, text: JSON.stringify(emptyConfig, null, 2) + "\n" })
+    return { value: parseConfig(text === null ? emptyConfig : JSON.parse(text.replace(/^\u{FEFF}/u, ""))) as Config, created: text === null }
+  }
+
+  function applyConfig(next: Config) {
+    config = next
+    configError = false
+    if (!selected || !Object.hasOwn(config.providers, selected)) selected = config.defaultProvider
+    void updateMenu()
+  }
+
+  async function setupProviders() {
+    if (setupOpen) return
+    setupOpen = true
+    hidePopup()
+    try {
+      const working = await chooseLogins(readings)
+      if (!working) return
+      const next: Config = {
+        defaultProvider: config.defaultProvider ?? Object.keys(working)[0] as Provider,
+        providers: { ...config.providers, ...working },
+      }
+      await invoke("write_text", { path: configFile, text: JSON.stringify(next, null, 2) + "\n" })
+      applyConfig(next)
+      void refresh()
+    } catch {
+      await errorBox("Usage Tray setup", "Could not finish setup. Check that providers.json is writable, then try Set up providers again.")
+    } finally {
+      setupOpen = false
+    }
+  }
+
+  function render(next: Reading) {
+    if (reading === next) return
+    reading = next
+    show(reading)
+    void setIcon()
+  }
+
+  async function setIcon() {
+    const png = Uint8Array.from(atob(trayImage(reading, window.devicePixelRatio).split(",")[1]), (c) => c.charCodeAt(0))
+    await tray.setIcon(png)
+  }
+
+  async function refresh(retry = false) {
+    clearTimeout(poll)
+    const id = ++requestId
+    const provider = selected ?? "openai"
+    if (sample) return render(sample[provider])
+    if (configError) return render({ provider, message: "Fix providers.json and reload providers from the tray menu." })
+    if (!selected) return render({ provider, message: "Click to set up a provider." })
+    const entry = config.providers[provider]
+    render(readings.cached(provider, entry) ?? { provider, message: "Checking usage…" })
+    const next = await readings.read(provider, entry, { retry })
+    if (id !== requestId) return
+    render(next)
+    // Use a one-shot timer so neither the refresh jitter nor Retry-After is rounded to a minute tick.
+    const delay = Math.min(2 ** 31 - 1, Math.max(0, readings.nextRefreshAt(provider, entry) - Date.now()))
+    poll = setTimeout(() => void refresh(), delay)
+  }
+
+  async function showPopup({ rect }: TrayIconEvent) {
+    const cursor = await cursorPosition()
+    const { position: icon, size: iconSize } = rect
+    if (cursor.x < icon.x || cursor.x >= icon.x + iconSize.width ||
+        cursor.y < icon.y || cursor.y >= icon.y + iconSize.height) return
+    const monitor = await monitorFromPoint(cursor.x, cursor.y)
+    if (!monitor) return
+    const { position: area, size: areaSize } = monitor.workArea
+    const { width, height } = await popup.outerSize()
+    const x = Math.min(area.x + areaSize.width - width, Math.max(area.x, icon.x + iconSize.width + Math.round(12 * monitor.scaleFactor) - width))
+    const anchorY = icon.y - height < area.y ? icon.y + iconSize.height : icon.y - height
+    const y = Math.max(area.y, Math.min(area.y + areaSize.height - height, anchorY))
+    await popup.setPosition(new PhysicalPosition(x, y))
+    await popup.show()
+    // Windows can leave an always-on-top window behind the taskbar; setting it again raises it.
+    await popup.setAlwaysOnTop(true)
+  }
+
+  function hidePopup() {
+    clearTimeout(hoverTimer)
+    void popup.hide()
+  }
+
+  function selectProvider(provider: Provider) {
+    if (selected === provider) return
+    selected = provider
+    void updateMenu()
+    void refresh()
+  }
+
+  function cycleProvider() {
+    const providers = Object.keys(config.providers) as Provider[]
+    if (!providers.length && !configError) return void setupProviders()
+    if (providers.length) selectProvider(providers[(providers.indexOf(selected!) + 1) % providers.length])
+  }
+
+  async function findUpdate() {
+    update = await check().catch(() => null)
+    await updateMenu()
+  }
+
+  // On Windows the installer quits Usage Tray and starts the new version.
+  async function updateApp() {
+    const title = "Usage Tray updates"
+    try {
+      update ??= await check()
+      if (!update) return void message(`Usage Tray ${await getVersion()} is up to date.`, { title })
+      await update.downloadAndInstall()
+    } catch {
+      await errorBox(title, "Could not check for or install the update. Try again or visit github.com/Soleone/usage/releases.")
+    }
+  }
+
+  async function reloadProviders() {
+    try {
+      applyConfig((await loadConfig()).value)
+      void refresh(true)
+    } catch {
+      await errorBox("Usage Tray settings", "Could not load providers.json. Check its JSON, sources and defaultProvider. Previous settings are still active.")
+    }
+  }
+
+  async function updateMenu() {
+    const providers = await Promise.all((Object.keys(config.providers) as Provider[]).map((provider) => CheckMenuItem.new({
+      text: providerNames[provider], checked: selected === provider, action: () => selectProvider(provider),
+    })))
+    const separator = () => PredefinedMenuItem.new({ item: "Separator" })
+    const items = [
+      ...providers,
+      ...(providers.length ? [await separator()] : []),
+      ...(!demo ? [
+        await MenuItem.new({ text: "Set up providers…", enabled: !configError, action: () => void setupProviders() }),
+        await MenuItem.new({ text: "Edit providers…", action: () => void openPath(configFile).catch(() =>
+          errorBox("Usage Tray settings", `Open this file in a text editor:\n${configFile}`)) }),
+        await MenuItem.new({ text: "Reload providers", action: () => void reloadProviders() }),
+        await separator(),
+        await MenuItem.new({ text: update ? `Install Usage Tray ${update.version}` : "Check for updates…", action: () => void updateApp() }),
+      ] : []),
+      await MenuItem.new({ text: "Quit", action: () => void invoke("quit") }),
+    ]
+    await tray.setMenu(await Menu.new({ items }))
+  }
+
+  await popup.setIgnoreCursorEvents(true)
+  const tray = await TrayIcon.new({
+    showMenuOnLeftClick: false,
+    action: (event) => {
+      if (event.type === "Enter") hoverTimer = setTimeout(() => void showPopup(event), 350)
+      else if (event.type === "Leave") hidePopup()
+      else if (event.type === "Click" && event.buttonState === "Down") hidePopup()
+      else if (event.type === "Click" && event.button === "Left") cycleProvider()
+    },
+  })
+  let firstRun = false
+  if (!demo) {
+    try {
+      const { value, created } = await loadConfig()
+      firstRun = created
+      applyConfig(value)
+      if (selected) reading = { provider: selected, message: "Checking usage…" }
+    } catch {
+      configError = true
+    }
+  }
+  show(reading)
+  await setIcon()
+  await updateMenu()
+  void refresh()
+  if (firstRun) void setupProviders()
+  if (!demo) {
+    void findUpdate()
+    setInterval(() => void findUpdate(), 12 * 3_600_000)
+  }
+}

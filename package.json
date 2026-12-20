@@ -3,7 +3,6 @@
   "version": "0.2.1",
   "private": true,
   "type": "module",
-  "main": "desktop/main.mjs",
   "packageManager": "pnpm@12.21.0",
   "scripts": {
     "dev": "vite",
@@ -12,12 +11,18 @@
     "demo": "pnpm review && vite preview --outDir review --host 127.0.0.1 --port 4313 --strictPort",
     "media:capture": "pnpm review && node scripts/capture-demo.mjs",
     "check": "tsc --noEmit && node --test",
-    "pack:win": "pnpm build && node scripts/pack-win.mjs",
-    "release": "node scripts/release.mjs"
+    "release": "node scripts/release.mjs",
+    "tauri": "tauri",
+    "build:tauri": "tauri build"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@fontsource-variable/geist": "^5.3.0",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-http": "^2.10.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.73.0",
@@ -26,10 +31,10 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@electron/packager": "^20.3.1",
     "@release-it/conventional-changelog": "^12.0.2",
     "@soleone/showcase": "0.4.0",
     "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

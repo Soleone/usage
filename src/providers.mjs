@@ -1,7 +1,3 @@
-import { readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
-
 const minute = 60_000
 // Anthropic's usage endpoint rate limits sustained polling.
 const refreshInterval = { openai: minute, anthropic: 5 * minute }
@@ -21,6 +17,7 @@ export const sources = {
   anthropic: ['claude-code', 'pi'],
 }
 
+/** @type {Record<string, string>} */
 export const sourceNames = { codex: 'Codex', pi: 'Pi', 'claude-code': 'Claude Code' }
 export const emptyConfig = { defaultProvider: null, providers: {} }
 
@@ -39,7 +36,7 @@ export function parseConfig(config) {
     if (!Object.hasOwn(sources, provider) || !sources[provider].includes(entry?.source)) {
       throw new Error('Use a supported provider and credential source.')
     }
-    if (entry.authFile !== undefined && (typeof entry.authFile !== 'string' || !isAbsolute(entry.authFile))) {
+    if (entry.authFile !== undefined && (typeof entry.authFile !== 'string' || !/^([a-z]:[\\/]|[\\/])/i.test(entry.authFile))) {
       throw new Error('Use an absolute path for authFile.')
     }
   }
@@ -55,14 +52,17 @@ const paths = {
   'claude-code': ['.claude', '.credentials.json'],
 }
 
-async function credentials(provider, { source, authFile = join(homedir(), ...paths[source]) }) {
+async function credentials(provider, { source, authFile }, io) {
+  authFile ??= [io.home, ...paths[source]].join('/')
+  let text
   let auth
   try {
-    auth = JSON.parse((await readFile(authFile, 'utf8')).replace(/^\uFEFF/, ''))
-  } catch (error) {
-    if (error.code === 'ENOENT') throw new Error(`Credentials file not found. Sign in to ${sourceNames[source]} or choose the credentials file.`)
+    text = await io.readText(authFile)
+    if (text !== null) auth = JSON.parse(text.replace(/^\uFEFF/, ''))
+  } catch {
     throw new Error(`Cannot read the credentials file. Check the path and that the file is valid JSON.`)
   }
+  if (text === null) throw new Error(`Credentials file not found. Sign in to ${sourceNames[source]} or choose the credentials file.`)
   const token = source === 'pi' ? auth?.[provider === 'openai' ? 'openai-codex' : 'anthropic']?.access
     : source === 'codex' ? auth?.tokens?.access_token : auth?.claudeAiOauth?.accessToken
   if (typeof token !== 'string' || !token.trim()) {
@@ -89,9 +89,16 @@ export function normalizeUsage(provider, data) {
   return { fiveHour: convert(data?.five_hour), sevenDay: convert(data?.seven_day) }
 }
 
+/**
+ * What reading usage needs from outside: the home folder, a credentials file reader that resolves
+ * null for a missing file, and fetch.
+ * @typedef {{home: string, readText: (path: string) => Promise<string | null>, request: typeof fetch}} UsageIO
+ */
+
 // Same read-only subscription routes as Factory. The source CLI owns OAuth renewal.
-export async function readUsage(provider, config, request = fetch) {
-  const { token, accountId } = await credentials(provider, config)
+/** @param {UsageIO} io */
+export async function readUsage(provider, config, io) {
+  const { token, accountId } = await credentials(provider, config, io)
   const openai = provider === 'openai'
   const url = openai ? 'https://chatgpt.com/backend-api/wham/usage' : 'https://api.anthropic.com/api/oauth/usage'
   const headers = { Authorization: `Bearer ${token}` }
@@ -99,7 +106,7 @@ export async function readUsage(provider, config, request = fetch) {
   if (!openai) headers['anthropic-beta'] = 'oauth-2025-04-20'
   let response
   try {
-    response = await request(url, { headers, signal: AbortSignal.timeout(10_000), redirect: 'error' })
+    response = await io.request(url, { headers, signal: AbortSignal.timeout(10_000), maxRedirections: 0 })
   } catch {
     throw new Error('Could not reach the provider.')
   }
@@ -113,7 +120,8 @@ export async function readUsage(provider, config, request = fetch) {
 }
 
 // Share readings and cooldowns between setup and polling for the same credential source.
-export function usageReadings(request = fetch) {
+/** @param {UsageIO} io */
+export function usageReadings(io) {
   const entries = new Map()
   const keyFor = (provider, { source, authFile }) => JSON.stringify([provider, source, authFile])
   return {
@@ -127,7 +135,7 @@ export function usageReadings(request = fetch) {
       const entry = {
         reading: previous?.reading, at: previous?.at, rateLimits: previous?.rateLimits ?? 0, refreshAt: Infinity,
       }
-      entry.result = readUsage(provider, config, request).then(usage => {
+      entry.result = readUsage(provider, config, io).then(usage => {
         entry.at = Date.now()
         entry.rateLimits = 0
         entry.refreshAt = entry.at + refreshInterval[provider] + jitter(0, 10_000)
@@ -153,12 +161,14 @@ export function usageReadings(request = fetch) {
   }
 }
 
-export function findLocalLogins(readings) {
+// Without authFile it tries each client's usual file in the home folder.
+export function findLogins(readings, authFile) {
   return Promise.all(Object.entries(sources).map(async ([provider, candidates]) => {
     const attempts = []
     for (const source of candidates) {
-      const reading = await readings.read(provider, { source }, { retry: true })
-      attempts.push({ source, reading })
+      const entry = authFile ? { source, authFile } : { source }
+      const reading = await readings.read(provider, entry, { retry: true })
+      attempts.push({ entry, reading })
       if (!reading.message || reading.rateLimited) break
     }
     return { provider, attempts }

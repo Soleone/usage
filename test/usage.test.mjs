@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { demoConfig, emptyConfig, findLocalLogins, normalizeUsage, parseConfig, readUsage, usageReadings } from '../desktop/providers.mjs'
+import { demoConfig, emptyConfig, findLogins, normalizeUsage, parseConfig, readUsage, usageReadings } from '../src/providers.mjs'
 import { trayValues } from '../shared/usage.mjs'
 
 const reset = 1_800_000_000_000
+const io = (request, home = tmpdir()) => ({
+  home, request, readText: path => readFile(path, 'utf8').catch(error => error.code === 'ENOENT' ? null : Promise.reject(error)),
+})
 const codexUsage = { rate_limit: {
   primary_window: { used_percent: 32, reset_at: reset / 1000 },
   secondary_window: null,
@@ -51,9 +54,9 @@ test('reads existing client logins without refreshing them or following redirect
     ['anthropic', 'pi', 'pi-anthropic-fixture', undefined],
     ['anthropic', 'claude-code', 'claude-code-fixture', undefined],
   ]) {
-    await readUsage(provider, { source, authFile }, async (url, options) => {
+    await readUsage(provider, { source, authFile }, io(async (url, options) => {
       assert.equal(options.headers.Authorization, `Bearer ${token}`)
-      assert.equal(options.redirect, 'error')
+      assert.equal(options.maxRedirections, 0)
       if (provider === 'openai') {
         assert.equal(url, 'https://chatgpt.com/backend-api/wham/usage')
         assert.equal(options.headers['ChatGPT-Account-Id'], account)
@@ -62,20 +65,13 @@ test('reads existing client logins without refreshing them or following redirect
       assert.equal(url, 'https://api.anthropic.com/api/oauth/usage')
       assert.equal(options.headers['anthropic-beta'], 'oauth-2025-04-20')
       return Response.json({ five_hour: null, seven_day: null })
-    })
+    }))
   }
 })
 
 test('setup prefers a working local login and falls back when credentials are missing or rejected', async t => {
   const home = await mkdtemp(join(tmpdir(), 'usage-setup-'))
   t.after(() => rm(home, { recursive: true, force: true }))
-  const homeVariable = process.platform === 'win32' ? 'USERPROFILE' : 'HOME'
-  const originalHome = process.env[homeVariable]
-  process.env[homeVariable] = home
-  t.after(() => {
-    if (originalHome === undefined) delete process.env[homeVariable]
-    else process.env[homeVariable] = originalHome
-  })
   await mkdir(join(home, '.pi', 'agent'), { recursive: true })
   await mkdir(join(home, '.codex'))
   await writeFile(join(home, '.pi', 'agent', 'auth.json'), JSON.stringify({
@@ -83,32 +79,46 @@ test('setup prefers a working local login and falls back when credentials are mi
   }))
   await writeFile(join(home, '.codex', 'auth.json'), JSON.stringify({ tokens: { access_token: 'codex' } }))
   const requests = []
-  const readings = usageReadings(async (url, { headers }) => {
+  const readings = usageReadings(io(async (url, { headers }) => {
     requests.push(headers.Authorization)
     return url.includes('anthropic')
       ? Response.json({ five_hour: null, seven_day: null })
       : Response.json(codexUsage)
-  })
-  const [openai, anthropic] = await findLocalLogins(readings)
-  assert.deepEqual(openai.attempts.map(({ source }) => source), ['codex'])
+  }, home))
+  const [openai, anthropic] = await findLogins(readings)
+  assert.deepEqual(openai.attempts.map(({ entry }) => entry.source), ['codex'])
   assert.match(anthropic.attempts[0].reading.message, /file not found/)
   assert.equal(anthropic.attempts[1].reading.usage.fiveHour.left, 100)
   assert.deepEqual(await readings.read('openai', { source: 'codex' }), openai.attempts[0].reading)
   assert.deepEqual(requests.sort(), ['Bearer codex', 'Bearer pi-anthropic'])
 
-  const rejected = usageReadings(async (_, { headers }) => headers.Authorization === 'Bearer codex'
-    ? new Response(null, { status: 401 }) : Response.json(codexUsage))
-  const [fallback] = await findLocalLogins(rejected)
+  const rejected = usageReadings(io(async (_, { headers }) => headers.Authorization === 'Bearer codex'
+    ? new Response(null, { status: 401 }) : Response.json(codexUsage), home))
+  const [fallback] = await findLogins(rejected)
   assert.match(fallback.attempts[0].reading.message, /Login rejected \(401\)/)
-  assert.equal(fallback.attempts[1].source, 'pi')
+  assert.equal(fallback.attempts[1].entry.source, 'pi')
   assert.equal(fallback.attempts[1].reading.usage.fiveHour.left, 68)
 
-  const limited = usageReadings(async () => new Response(null, { status: 429 }))
-  const [first] = await findLocalLogins(limited)
-  const [retry] = await findLocalLogins(limited)
+  const limited = usageReadings(io(async () => new Response(null, { status: 429 }), home))
+  const [first] = await findLogins(limited)
+  const [retry] = await findLogins(limited)
   assert.equal(first.attempts.length, 1)
   assert.match(first.attempts[0].reading.message, /429/)
   assert.strictEqual(retry.attempts[0].reading, first.attempts[0].reading)
+})
+
+test('a chosen file is checked for every login it holds', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'usage-file-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const authFile = join(dir, 'auth.json')
+  await writeFile(authFile, JSON.stringify({ 'openai-codex': { access: 'pi-openai' }, anthropic: { access: 'pi-anthropic' } }))
+  const readings = usageReadings(io(async url => url.includes('anthropic')
+    ? Response.json({ five_hour: null, seven_day: null }) : Response.json(codexUsage)))
+  const [openai, anthropic] = await findLogins(readings, authFile)
+  assert.deepEqual(openai.attempts.map(({ entry }) => entry), [{ source: 'codex', authFile }, { source: 'pi', authFile }])
+  assert.match(openai.attempts[0].reading.message, /No subscription login/)
+  assert.equal(openai.attempts[1].reading.usage.fiveHour.left, 68)
+  assert.deepEqual(anthropic.attempts.at(-1).entry, { source: 'pi', authFile })
 })
 
 test('switching providers shares pending reads, respects the refresh interval, and preserves stale quota on 429', async (t) => {
@@ -125,7 +135,7 @@ test('switching providers shares pending reads, respects the refresh interval, a
   t.mock.method(Math, 'random', () => random)
   let openaiCalls = 0
   let anthropicCalls = 0
-  const readings = usageReadings(async (url) => {
+  const readings = usageReadings(io(async (url) => {
     if (url.includes('anthropic')) {
       anthropicCalls++
       return Response.json({ five_hour: null, seven_day: null })
@@ -135,7 +145,7 @@ test('switching providers shares pending reads, respects the refresh interval, a
       case 3: return new Response(null, { status: 429 })
       default: return Response.json(codexUsage)
     }
-  })
+  }))
 
   const [first, second] = await Promise.all([readings.read('openai', config), readings.read('openai', config)])
   assert.equal(first.usage.fiveHour.left, 68)
@@ -181,7 +191,7 @@ test('Retry-After: 0 still backs off, doubling on each rate limit', async (t) =>
   let now = Date.UTC(2026, 0, 1)
   t.mock.method(Date, 'now', () => now)
   t.mock.method(Math, 'random', () => 0)
-  const readings = usageReadings(async () => new Response(null, { status: 429, headers: { 'Retry-After': '0' } }))
+  const readings = usageReadings(io(async () => new Response(null, { status: 429, headers: { 'Retry-After': '0' } })))
   for (const wait of [10, 20, 40, 60, 60]) {
     await readings.read('anthropic', config)
     assert.equal(readings.nextRefreshAt('anthropic', config), now + wait * minute + 5000)

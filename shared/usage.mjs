@@ -4,7 +4,6 @@
 /** @typedef {{provider: Provider, usage?: Usage, asOf?: number, message?: string}} Reading */
 
 export const providerNames = { openai: 'OpenAI', anthropic: 'Anthropic' }
-export const trayScales = [1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 
 /** @param {Usage} usage */
 export function trayValues({ fiveHour, sevenDay }) {

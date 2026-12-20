@@ -15,7 +15,10 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -23,21 +26,25 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - name: Check release version
-        run: |
-          $version = node -p "require('./package.json').version"
-          if ($env:GITHUB_REF_NAME -cne "v$version") { throw 'Release tag does not match package.json' }
+      - run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
-      - run: pnpm pack:win
+      - name: Build the installer and its update signature
+        run: pnpm build:tauri --config src-tauri/tauri.release.conf.json
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - run: pnpm review
-      - name: Archive the portable app
-        run: |
-          Compress-Archive -Path 'release/Usage Tray-win32-x64' -DestinationPath 'release/Usage-Tray-Windows-x64.zip'
-          Copy-Item 'review/index.html' 'release/Usage-Tray-Preview.html'
-      - name: Publish the release
+      - run: node scripts/release-assets.mjs "$GITHUB_REF_NAME" release-assets
+      - name: Publish the installer, latest.json and the preview
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
-          $notes = 'On Windows x64, extract the entire ZIP and launch `Usage Tray.exe`. This is an unsigned portable app, not an installer. The HTML preview uses sample data and requires no sign-in.'
-          gh release create $env:GITHUB_REF_NAME --verify-tag --title "Usage Tray $($env:GITHUB_REF_NAME)" --notes $notes --generate-notes 'release/Usage-Tray-Windows-x64.zip' 'release/Usage-Tray-Preview.html'
+          gh release create "$TAG" --verify-tag --title "Usage Tray ${TAG#v}" --notes-file release-assets/notes.md \
+            release-assets/*.exe release-assets/latest.json release-assets/Usage-Tray-Preview.html

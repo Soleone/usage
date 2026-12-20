@@ -10,16 +10,16 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(), tailwindcss(),
     ...(mode === "review" ? [viteSingleFile()] : []),
-    {
+    // The desktop app's policy is in src-tauri/tauri.conf.json, since Tauri adds its IPC to it.
+    ...(mode === "review" ? [{
       name: "usage-content-policy",
-      apply: "build",
-      transformIndexHtml(html) {
-        const policy = mode === "review"
-          ? "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:"
-          : "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:"
+      transformIndexHtml(html: string) {
+        const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:"
         // The single-file plugin checks the raw CSP and does not decode HTML entities.
         return html.replace("<head>", `<head>\n    <meta http-equiv="Content-Security-Policy" content="${policy}">`)
       },
-    },
+    }] : []),
   ],
+  // Tauri expects the dev server on a fixed port.
+  server: { port: 5173, strictPort: true },
 }))

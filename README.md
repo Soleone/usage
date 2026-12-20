@@ -12,7 +12,7 @@ Run the [local browser preview](#development) to see an OpenAI reading on the fi
 
 ## Get the Windows app
 
-Download `Usage-Tray-Windows-x64.zip` from [GitHub Releases](https://github.com/Soleone/usage/releases/latest). Extract the entire ZIP, then launch `Usage Tray.exe` from the extracted folder. It is portable and unsigned. The release also includes an [offline preview](https://github.com/Soleone/usage/releases/latest/download/Usage-Tray-Preview.html).
+Download `Usage-Tray-<version>-Windows-x64-setup.exe` from [GitHub Releases](https://github.com/Soleone/usage/releases/latest) and run it. It installs for your user only (about 4 MB) and uses the WebView2 runtime that ships with Windows. The installer isn't code-signed, so SmartScreen may ask you to confirm. The release also includes an [offline preview](https://github.com/Soleone/usage/releases/latest/download/Usage-Tray-Preview.html).
 
 The Windows app only reads usage. It does not run agents, sign in for you, or renew credentials.
 
@@ -20,15 +20,15 @@ The Windows app only reads usage. It does not run agents, sign in for you, or re
 - **Hover** for the shared usage tooltip, with exact percentages and reset times. Move away to close it.
 - **Left-click** to cycle through the configured providers.
 - **Right-click** to pick a provider directly, edit provider settings, check for updates, or quit. Pin the icon in Windows taskbar settings if it appears in the overflow area.
-- **Check for updates…** compares your version with the latest GitHub release. If a newer version is available, you can open its release page to download the ZIP. Nothing is installed automatically.
+- **Updates:** Usage Tray checks GitHub at startup and every 12 hours. When a newer version exists, the menu shows **Install Usage Tray x.y.z**; choosing it downloads the signed update, installs it and restarts the app. Otherwise the item is **Check for updates…**.
 
-Run `& '.\Usage Tray.exe' --demo` in PowerShell to try the native tray with sample quotas, without reading credentials or contacting providers.
+Run `& "$env:LOCALAPPDATA\Usage Tray\usage-tray.exe" --demo` in PowerShell to try the native tray with sample quotas, without reading credentials or contacting providers.
 
 ### Providers
 
 On first launch, choose **Check Windows logins**. Usage Tray tries Codex then Pi for OpenAI, and Claude Code then Pi for Anthropic. It shows which logins returned live usage before you save them. A missing file means the client hasn't saved credentials at its usual location; a rejected login may need to be renewed by opening the client and using it, or signing in again there.
 
-For a client in WSL or a custom location, choose **Choose file…**, select the provider and client, and paste the full path into the file picker. For example, `\\wsl.localhost\Ubuntu\home\you\.claude\.credentials.json`. You can add another provider or retry setup any time from **Set up providers…** in the tray menu. Upgrading doesn't change your existing choices.
+For a client in WSL or a custom location, choose **Choose file…** and paste the full path into the file picker. Usage Tray checks every login the file holds. For example, `\\wsl.localhost\Ubuntu\home\you\.claude\.credentials.json`. You can add another provider or retry setup any time from **Set up providers…** in the tray menu. Upgrading doesn't change your existing choices.
 
 For manual setup, right-click **Edit providers…** to open `%APPDATA%\Usage Tray\providers.json`. Save the file and choose **Reload providers**. Include only the providers you want in the menu. `defaultProvider` picks the startup selection. For example:
 
@@ -61,7 +61,9 @@ pnpm demo
 
 Open [http://127.0.0.1:4313](http://127.0.0.1:4313). `pnpm review` builds the same preview as `review/index.html`, which can be opened from disk or served as a static site. `pnpm exec showcase capture .` regenerates and checks the README loop. It needs [agent-browser](https://github.com/vercel-labs/agent-browser) with Chromium installed, `ffmpeg` with WebP support, `ffprobe`, and port 4313 free.
 
-Run `pnpm check` for type checking and provider/usage tests with fake client credentials and intercepted requests. Use `pnpm pack:win` to build the Windows app. Copy the entire `release/Usage Tray-win32-x64/` folder to a local Windows drive (not `\\wsl.localhost\…`) before launching it.
+Run `pnpm check` for type checking and provider/usage tests with fake client credentials and intercepted requests.
+
+The Windows app is [Tauri](https://tauri.app): the tray, popup and polling run in the popup's webview (`src/tray.ts`), and `src-tauri` adds file access for credentials. Tauri builds for the OS it runs on, so build on Windows: run `win-sync` here (copies to `D:\src\wsl\usage`), then `pnpm install` and `pnpm build:tauri` there in PowerShell. It writes the installer to `src-tauri\target\release\bundle\nsis`. Launch the app from Windows, not through WSL interop: started from a WSL shell, WebView2 fails with "Invalid window handle".
 
 Usage Tray adapts `@soleone/usage-ring` for a 16px tray icon and tooltip. Provider mappings follow Factory, with a Codex file option.
 
@@ -69,4 +71,4 @@ Usage Tray adapts `@soleone/usage-ring` for a 16px tray icon and tooltip. Provid
 
 From a clean `main` branch with Git push access, run `pnpm release`. It prompts for a version bump, updates `package.json` and `CHANGELOG.md`, then commits, tags, and pushes. Use `pnpm release --dry-run` to preview without changing files or pushing.
 
-Follow **Actions → Release** on GitHub for the test results and publication of the portable Windows ZIP and HTML preview.
+Follow **Actions → Release** on GitHub for the test results and publication of the signed installer, `latest.json` (which the in-app updater reads) and the HTML preview. The update signing key is in `$DATA/secrets/usage` and in the repo's Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.

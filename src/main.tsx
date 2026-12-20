@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { createRoot } from "react-dom/client"
 import { BatteryFull, ChevronUp, Volume2, Wifi } from "lucide-react"
 import { Corner, DownloadButton } from "@/components/live/corners"
@@ -9,33 +9,11 @@ import {
   ContextMenuRadioGroup, ContextMenuRadioItem, ContextMenuTrigger,
 } from "@/components/ui/context-menu"
 import { UsageTooltip } from "@/components/soleone/usage-ring/usage-ring"
-import { providerNames, sampleReadings, trayScales, type Provider, type Reading } from "../shared/usage.mjs"
+import { isTauri } from "@tauri-apps/api/core"
+import { providerNames, sampleReadings, type Provider } from "../shared/usage.mjs"
+import { startTray } from "./tray"
 import { trayImage } from "./tray-image"
 import "./index.css"
-
-interface TrayBridge {
-  getReading(): Promise<Reading>
-  onReading(callback: (reading: Reading) => void): () => void
-  setIcon(images: string[]): void
-}
-
-declare global {
-  interface Window { usageTray?: TrayBridge }
-}
-
-function DesktopPopup({ bridge }: { bridge: TrayBridge }) {
-  const [reading, setReading] = useState<Reading>()
-  useEffect(() => {
-    const unsubscribe = bridge.onReading(setReading)
-    void bridge.getReading().then(setReading)
-    return unsubscribe
-  }, [bridge])
-  useEffect(() => {
-    if (reading) bridge.setIcon(trayScales.map((scale) => trayImage(reading, scale)))
-  }, [bridge, reading])
-
-  return reading && <main className="flex h-dvh items-end justify-end p-2 font-sans"><UsageTooltip {...reading} /></main>
-}
 
 function TrayPreview() {
   const [now] = useState(() => new Date())
@@ -127,6 +105,10 @@ function TrayPreview() {
   )
 }
 
-const bridge = window.usageTray
-if (!bridge) document.body.className = "bg-background text-foreground"
-createRoot(document.getElementById("root")!).render(bridge ? <DesktopPopup bridge={bridge} /> : <TrayPreview />)
+const root = createRoot(document.getElementById("root")!)
+if (isTauri()) {
+  void startTray((reading) => root.render(<main className="flex h-dvh items-end justify-end p-2 font-sans"><UsageTooltip {...reading} /></main>))
+} else {
+  document.body.className = "bg-background text-foreground"
+  root.render(<TrayPreview />)
+}
