@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0](https://github.com/Soleone/usage/compare/v0.2.1...v0.3.0) (2026-12-20)
+
+### ⚠ BREAKING CHANGES
+
+* the portable ZIP is gone; install the setup exe once by hand.
+
+### Features
+
+* port the Windows app from Electron to Tauri ([6e404ee](https://github.com/Soleone/usage/commit/6e404ee00871c9bb0cc5527885b5df8af16459b0))
+
+### Bug Fixes
+
+* drop the Origin header so Anthropic accepts the usage request ([3159afc](https://github.com/Soleone/usage/commit/3159afc5676053ab708186524eba8ac38c73faa4))
+
 ## [0.2.1](https://github.com/Soleone/usage/compare/v0.2.0...v0.2.1) (2026-12-17)
 
 ### Bug Fixes
