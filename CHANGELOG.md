@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.2](https://github.com/Soleone/usage/compare/v0.3.1...v0.3.2) (2026-12-21)
+
+### Bug Fixes
+
+* check common install paths when agy is not on PATH ([cddb954](https://github.com/Soleone/usage/commit/cddb95419f4d9239e99d5b2315eb4e426ade6760))
+
 ## [0.3.1](https://github.com/Soleone/usage/compare/v0.3.0...v0.3.1) (2026-12-21)
 
 ### Features
