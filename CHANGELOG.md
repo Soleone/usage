@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.1](https://github.com/Soleone/usage/compare/v0.3.0...v0.3.1) (2026-12-21)
+
+### Features
+
+* add Google / Antigravity usage via agy CLI ([2bb5578](https://github.com/Soleone/usage/commit/2bb55786e870501ae87fdd6e25edbd46847ec7f3))
+
 ## [0.3.0](https://github.com/Soleone/usage/compare/v0.2.1...v0.3.0) (2026-12-20)
 
 ### ⚠ BREAKING CHANGES
