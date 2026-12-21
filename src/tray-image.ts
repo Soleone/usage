@@ -17,7 +17,7 @@ export function trayImage(reading: Reading, scale = 1) {
   ctx.lineWidth = 1
   ctx.strokeStyle = "#141417"
   ctx.strokeText(label, 8, 11)
-  ctx.fillStyle = reading.provider === "anthropic" ? "#ef956f" : "#ffffff"
+  ctx.fillStyle = reading.provider === "anthropic" ? "#ef956f" : reading.provider === "google" ? "#60a5fa" : "#ffffff"
   ctx.fillText(label, 8, 11)
 
   if (usage) {

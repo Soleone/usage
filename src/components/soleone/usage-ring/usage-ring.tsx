@@ -1,7 +1,7 @@
 import { providerNames, trayValues, type Reading, type UsageWindow } from "../../../../shared/usage.mjs"
-import { ClaudeLogo, OpenAILogo } from "./logos"
+import { ClaudeLogo, GoogleLogo, OpenAILogo } from "./logos"
 
-const LOGOS = { anthropic: ClaudeLogo, openai: OpenAILogo }
+const LOGOS = { anthropic: ClaudeLogo, openai: OpenAILogo, google: GoogleLogo }
 const MINUTE = 60_000
 const DAY = 1440 * MINUTE
 
@@ -13,7 +13,7 @@ export function UsageTooltip({ provider, usage, asOf, message }: Reading) {
   return (
     <section aria-label={`${providerNames[provider]} usage`} className="w-fit max-w-full rounded-md bg-foreground px-3 py-1.5 text-xs text-background shadow-lg">
       <div className="mb-1 flex items-center gap-1.5 font-semibold">
-        <Logo className="size-3.5" style={{ color: provider === "anthropic" ? "#b65032" : undefined }} aria-hidden />
+        <Logo className="size-3.5" style={{ color: provider === "anthropic" ? "#b65032" : provider === "google" ? "#3b82f6" : undefined }} aria-hidden />
         {providerNames[provider]}
       </div>
       {usage && (

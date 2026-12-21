@@ -44,7 +44,8 @@ function TrayPreview() {
                 onFocus={() => setShowUsage(true)}
                 onBlur={() => setShowUsage(false)}
                 onClick={() => {
-                  setProvider((current) => current === "openai" ? "anthropic" : "openai")
+                  const order: Provider[] = ["openai", "anthropic", "google"]
+                  setProvider((current) => order[(order.indexOf(current) + 1) % order.length])
                   setShowUsage(true)
                 }}
                 onKeyDown={(event) => {
@@ -66,6 +67,7 @@ function TrayPreview() {
                 }}>
                   <ContextMenuRadioItem value="openai" closeOnClick>OpenAI</ContextMenuRadioItem>
                   <ContextMenuRadioItem value="anthropic" closeOnClick>Anthropic</ContextMenuRadioItem>
+                  <ContextMenuRadioItem value="google" closeOnClick>Google</ContextMenuRadioItem>
                 </ContextMenuRadioGroup>
               </ContextMenuGroup>
             </ContextMenuContent>

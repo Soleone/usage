@@ -1,6 +1,6 @@
 const minute = 60_000
 // Anthropic's usage endpoint rate limits sustained polling.
-const refreshInterval = { openai: minute, anthropic: 5 * minute }
+const refreshInterval = { openai: minute, anthropic: 5 * minute, google: 5 * minute }
 const jitter = (min, max) => min + Math.floor(Math.random() * (max - min + 1))
 
 class UsageRateLimit extends Error {
@@ -15,15 +15,16 @@ class UsageRateLimit extends Error {
 export const sources = {
   openai: ['codex', 'pi'],
   anthropic: ['claude-code', 'pi'],
+  google: ['agy'],
 }
 
 /** @type {Record<string, string>} */
-export const sourceNames = { codex: 'Codex', pi: 'Pi', 'claude-code': 'Claude Code' }
+export const sourceNames = { codex: 'Codex', pi: 'Pi', 'claude-code': 'Claude Code', agy: 'Antigravity' }
 export const emptyConfig = { defaultProvider: null, providers: {} }
 
 export const demoConfig = {
   defaultProvider: 'openai',
-  providers: { openai: { source: 'pi' }, anthropic: { source: 'claude-code' } },
+  providers: { openai: { source: 'pi' }, anthropic: { source: 'claude-code' }, google: { source: 'agy' } },
 }
 
 export function parseConfig(config) {
@@ -79,11 +80,40 @@ function windowLeft(used, resets) {
   return { left: 100 - Math.min(100, Math.max(0, used)), resets }
 }
 
+function bucketLeft(bucket) {
+  const frac = bucket?.remaining_fraction
+  if (!Number.isFinite(frac)) throw new Error('Provider returned an unrecognized usage window.')
+  const left = Math.min(100, Math.max(0, frac * 100))
+  if (bucket?.reset_time === undefined || bucket?.reset_time === null || bucket?.reset_time === '') {
+    return { left }
+  }
+  const resets = Date.parse(bucket.reset_time)
+  if (!Number.isFinite(resets) || resets > 8.64e15) {
+    throw new Error('Provider returned an unrecognized usage window.')
+  }
+  // agy reports epoch zero (1970-01-01T00:00:00Z) for an unused bucket whose window has not started.
+  return resets <= 0 ? { left } : { left, resets }
+}
+
 // Match Factory's null-window convention: no quota window has started yet.
 export function normalizeUsage(provider, data) {
   if (provider === 'openai') {
     const convert = (w) => w === null ? { left: 100 } : windowLeft(w?.used_percent, w?.reset_at * 1000)
     return { fiveHour: convert(data?.rate_limit?.primary_window), sevenDay: convert(data?.rate_limit?.secondary_window) }
+  }
+  if (provider === 'google') {
+    const groups = data?.command?.data?.groups ?? data?.groups
+    if (!Array.isArray(groups)) throw new Error('Provider returned an unrecognized usage window.')
+    const allBuckets = groups.flatMap(g => Array.isArray(g?.buckets) ? g.buckets : [])
+    const geminiGroup = groups.find(g => /gemini/i.test(`${g?.id ?? ''} ${g?.name ?? ''} ${g?.display_name ?? ''}`))
+    const buckets = geminiGroup && Array.isArray(geminiGroup.buckets) ? geminiGroup.buckets : allBuckets
+    const findBucket = (pattern) =>
+      buckets.find(b => pattern.test(`${b?.id ?? ''} ${b?.name ?? ''} ${b?.window ?? ''}`))
+      ?? allBuckets.find(b => pattern.test(`${b?.id ?? ''} ${b?.name ?? ''} ${b?.window ?? ''}`))
+    const fiveHour = findBucket(/5h|five[_-]?hour/i)
+    const sevenDay = findBucket(/weekly|7d|seven[_-]?day/i)
+    if (!fiveHour || !sevenDay) throw new Error('Provider returned an unrecognized usage window.')
+    return { fiveHour: bucketLeft(fiveHour), sevenDay: bucketLeft(sevenDay) }
   }
   const convert = (w) => w === null ? { left: 100 } : windowLeft(w?.utilization, Date.parse(w?.resets_at))
   return { fiveHour: convert(data?.five_hour), sevenDay: convert(data?.seven_day) }
@@ -91,13 +121,29 @@ export function normalizeUsage(provider, data) {
 
 /**
  * What reading usage needs from outside: the home folder, a credentials file reader that resolves
- * null for a missing file, and fetch.
- * @typedef {{home: string, readText: (path: string) => Promise<string | null>, request: typeof fetch}} UsageIO
+ * null for a missing file, fetch, and an optional runner for `agy usage --json`.
+ * @typedef {{home: string, readText: (path: string) => Promise<string | null>, request: typeof fetch, runAgyUsage?: () => Promise<string>}} UsageIO
  */
 
 // Same read-only subscription routes as Factory. The source CLI owns OAuth renewal.
 /** @param {UsageIO} io */
 export async function readUsage(provider, config, io) {
+  if (provider === 'google') {
+    if (!io.runAgyUsage) throw new Error('Antigravity CLI (agy) is not available here.')
+    let stdout
+    try {
+      stdout = await io.runAgyUsage()
+    } catch (error) {
+      const raw = typeof error === 'string' ? error : error?.message ?? 'Could not run agy.'
+      if (raw.startsWith('NOT_FOUND:')) throw new Error(raw.slice('NOT_FOUND:'.length).trim())
+      if (/sign in|login|unauthenticated|api key/i.test(raw)) {
+        throw new Error('Sign in to Antigravity CLI with `agy login` to view account usage.')
+      }
+      throw new Error(raw)
+    }
+    const data = (() => { try { return JSON.parse(stdout) } catch { return null } })()
+    return normalizeUsage('google', data)
+  }
   const { token, accountId } = await credentials(provider, config, io)
   const openai = provider === 'openai'
   const url = openai ? 'https://chatgpt.com/backend-api/wham/usage' : 'https://api.anthropic.com/api/oauth/usage'
@@ -161,9 +207,10 @@ export function usageReadings(io) {
   }
 }
 
-// Without authFile it tries each client's usual file in the home folder.
+// Without authFile it tries each client's usual location. A chosen file skips CLI-only sources like agy.
 export function findLogins(readings, authFile) {
-  return Promise.all(Object.entries(sources).map(async ([provider, candidates]) => {
+  const entries = Object.entries(sources).filter(([provider]) => !authFile || provider !== 'google')
+  return Promise.all(entries.map(async ([provider, candidates]) => {
     const attempts = []
     for (const source of candidates) {
       const entry = authFile ? { source, authFile } : { source }

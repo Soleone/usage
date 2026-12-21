@@ -14,7 +14,7 @@ const close = "Not now"
 // window if slow providers make the wait confusing.
 export async function chooseLogins(readings: Readings): Promise<Logins | null> {
   const choice = await message(
-    "See your OpenAI or Anthropic subscription usage in the tray. Check for existing Windows logins, or choose a credentials file from WSL or a custom location. Usage Tray will not sign you in or change the files.",
+    "See your OpenAI, Anthropic, or Google subscription usage in the tray. Check for existing Windows logins (including Antigravity CLI), or choose a credentials file from WSL or a custom location. Usage Tray will not sign you in or change the files.",
     { title, buttons: { yes: check, no: choose, cancel: close } })
   if (choice === check) return checkLogins(readings)
   if (choice === choose) return checkFile(readings)

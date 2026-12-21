@@ -7,20 +7,29 @@ import { demoConfig, emptyConfig, findLogins, normalizeUsage, parseConfig, readU
 import { trayValues } from '../shared/usage.mjs'
 
 const reset = 1_800_000_000_000
-const io = (request, home = tmpdir()) => ({
-  home, request, readText: path => readFile(path, 'utf8').catch(error => error.code === 'ENOENT' ? null : Promise.reject(error)),
+const io = (request, home = tmpdir(), runAgyUsage) => ({
+  home, request, runAgyUsage, readText: path => readFile(path, 'utf8').catch(error => error.code === 'ENOENT' ? null : Promise.reject(error)),
 })
 const codexUsage = { rate_limit: {
   primary_window: { used_percent: 32, reset_at: reset / 1000 },
   secondary_window: null,
 } }
+const agyUsage = { command: { data: { groups: [
+  { id: '3p', buckets: [{ id: '3p-5h', remaining_fraction: 0.1, reset_time: new Date(reset).toISOString() }] },
+  { id: 'gemini', buckets: [
+    { id: 'gemini-5h', remaining_fraction: 0.82, reset_time: new Date(reset).toISOString() },
+    { id: 'gemini-weekly', remaining_fraction: 0.71, reset_time: '1970-01-01T00:00:00Z' },
+  ] },
+] } } }
 
 test('normalizes provider quotas to remaining percent and epoch milliseconds', () => {
   assert.deepEqual(normalizeUsage('openai', codexUsage), { fiveHour: { left: 68, resets: reset }, sevenDay: { left: 100 } })
   assert.deepEqual(normalizeUsage('anthropic', {
     five_hour: null, seven_day: { utilization: 104, resets_at: new Date(reset).toISOString() },
   }), { fiveHour: { left: 100 }, sevenDay: { left: 0, resets: reset } })
+  assert.deepEqual(normalizeUsage('google', agyUsage), { fiveHour: { left: 82, resets: reset }, sevenDay: { left: 71 } })
   assert.throws(() => normalizeUsage('openai', { rate_limit: {} }), /unrecognized usage window/)
+  assert.throws(() => normalizeUsage('google', { command: { data: { groups: [] } } }), /unrecognized usage window/)
 })
 
 test('weekly exhaustion makes the 5h balance unusable; full fits in two digits', () => {
@@ -85,10 +94,12 @@ test('setup prefers a working local login and falls back when credentials are mi
       ? Response.json({ five_hour: null, seven_day: null })
       : Response.json(codexUsage)
   }, home))
-  const [openai, anthropic] = await findLogins(readings)
+  const [openai, anthropic, google] = await findLogins(readings)
   assert.deepEqual(openai.attempts.map(({ entry }) => entry.source), ['codex'])
   assert.match(anthropic.attempts[0].reading.message, /file not found/)
   assert.equal(anthropic.attempts[1].reading.usage.fiveHour.left, 100)
+  assert.equal(google.attempts[0].entry.source, 'agy')
+  assert.match(google.attempts[0].reading.message, /not available/)
   assert.deepEqual(await readings.read('openai', { source: 'codex' }), openai.attempts[0].reading)
   assert.deepEqual(requests.sort(), ['Bearer codex', 'Bearer pi-anthropic'])
 
@@ -197,4 +208,23 @@ test('Retry-After: 0 still backs off, doubling on each rate limit', async (t) =>
     assert.equal(readings.nextRefreshAt('anthropic', config), now + wait * minute + 5000)
     now = readings.nextRefreshAt('anthropic', config)
   }
+})
+
+test('reads Google usage from the official agy CLI runner and maps auth/missing errors', async () => {
+  const ok = await readUsage('google', { source: 'agy' }, io(async () => { throw new Error('unused') }, tmpdir(), async () => JSON.stringify(agyUsage)))
+  assert.deepEqual(ok, { fiveHour: { left: 82, resets: reset }, sevenDay: { left: 71 } })
+
+  await assert.rejects(
+    readUsage('google', { source: 'agy' }, io(async () => { throw new Error('unused') }, tmpdir(), async () => {
+      throw 'NOT_FOUND: Antigravity CLI (agy) not found. Install agy and run `agy login`.'
+    })),
+    /^Error: Antigravity CLI \(agy\) not found/,
+  )
+
+  await assert.rejects(
+    readUsage('google', { source: 'agy' }, io(async () => { throw new Error('unused') }, tmpdir(), async () => {
+      throw 'Error: Please sign in to view account usage.'
+    })),
+    /agy login/,
+  )
 })

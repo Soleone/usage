@@ -1,6 +1,6 @@
 # Usage Tray
 
-See how much OpenAI and Anthropic subscription capacity you have left, right in the Windows tray.
+See how much OpenAI, Anthropic, and Google (Antigravity) subscription capacity you have left, right in the Windows tray.
 
 [Try it in your browser](https://usage.soleone.xyz)
 
@@ -16,7 +16,7 @@ Download `Usage-Tray-<version>-Windows-x64-setup.exe` from [GitHub Releases](htt
 
 The Windows app only reads usage. It does not run agents, sign in for you, or renew credentials.
 
-- **At a glance:** the number is 5-hour capacity left (white for OpenAI, orange for Anthropic). The neutral bar underneath is 7-day capacity left. `99` also covers a full 100%; if the week is empty, the number is `0` even when the 5-hour window has capacity. `?` means no reading. A faded icon means the last reading could not be refreshed; after 30 minutes without a new one, the number becomes `?` and the tooltip keeps the old reading with its time.
+- **At a glance:** the number is 5-hour capacity left (white for OpenAI, orange for Anthropic, blue for Google). The neutral bar underneath is 7-day capacity left. `99` also covers a full 100%; if the week is empty, the number is `0` even when the 5-hour window has capacity. `?` means no reading. A faded icon means the last reading could not be refreshed; after 30 minutes without a new one, the number becomes `?` and the tooltip keeps the old reading with its time.
 - **Hover** for the shared usage tooltip, with exact percentages and reset times. Move away to close it.
 - **Left-click** to cycle through the configured providers.
 - **Right-click** to pick a provider directly, edit provider settings, check for updates, or quit. Pin the icon in Windows taskbar settings if it appears in the overflow area.
@@ -26,7 +26,7 @@ Run `& "$env:LOCALAPPDATA\Usage Tray\usage-tray.exe" --demo` in PowerShell to tr
 
 ### Providers
 
-On first launch, choose **Check Windows logins**. Usage Tray tries Codex then Pi for OpenAI, and Claude Code then Pi for Anthropic. It shows which logins returned live usage before you save them. A missing file means the client hasn't saved credentials at its usual location; a rejected login may need to be renewed by opening the client and using it, or signing in again there.
+On first launch, choose **Check Windows logins**. Usage Tray tries Codex then Pi for OpenAI, Claude Code then Pi for Anthropic, and `agy usage --json` (Antigravity CLI) for Google. It shows which logins returned live usage before you save them. A missing file means the client hasn't saved credentials at its usual location; a rejected login may need to be renewed by opening the client and using it, or signing in again there.
 
 For a client in WSL or a custom location, choose **Choose file…** and paste the full path into the file picker. Usage Tray checks every login the file holds. For example, `\\wsl.localhost\Ubuntu\home\you\.claude\.credentials.json`. You can add another provider or retry setup any time from **Set up providers…** in the tray menu. Upgrading doesn't change your existing choices.
 
@@ -48,8 +48,9 @@ For manual setup, right-click **Edit providers…** to open `%APPDATA%\Usage Tra
 | OpenAI | `codex` | `.codex/auth.json` (ChatGPT sign-in) |
 | Anthropic | `claude-code` | `.claude/.credentials.json` |
 | Anthropic | `pi` | `.pi/agent/auth.json` (`anthropic`) |
+| Google | `agy` | Uses the official `agy usage --json` CLI (OS keyring) |
 
-Set `authFile` to an absolute path if the client stores credentials elsewhere, for example `"authFile": "C:/Users/you/.pi/agent/auth.json"`. For a client running in WSL, use a Windows-readable path; in JSON, UNC paths require escaped backslashes. Do not paste tokens into the settings file. Only the selected provider is polled, about every minute for OpenAI and every 5 minutes for Anthropic, which rate limits frequent checks. The app reads the original file without modifying it and sends the token only to its corresponding provider. The usage endpoints are the same undocumented endpoints Factory uses; they can change or reject some accounts. If auth expires, open the source client to renew it or sign in again there.
+Set `authFile` to an absolute path if the client stores credentials elsewhere, for example `"authFile": "C:/Users/you/.pi/agent/auth.json"`. For a client running in WSL, use a Windows-readable path; in JSON, UNC paths require escaped backslashes. Do not paste tokens into the settings file. Only the selected provider is polled, about every minute for OpenAI and every 5 minutes for Anthropic and Google. The OpenAI and Anthropic readers use the original credential files without modifying them and send each token only to its provider. Google uses the official `agy usage --json` CLI command instead of reading or reusing Antigravity OAuth tokens. If auth expires, open the source client to renew it or sign in again there (`agy login` for Google).
 
 ## Development
 

@@ -1,9 +1,9 @@
-/** @typedef {'openai' | 'anthropic'} Provider */
+/** @typedef {'openai' | 'anthropic' | 'google'} Provider */
 /** @typedef {{left: number, resets?: number}} UsageWindow */
 /** @typedef {{fiveHour: UsageWindow, sevenDay: UsageWindow}} Usage */
 /** @typedef {{provider: Provider, usage?: Usage, asOf?: number, message?: string}} Reading */
 
-export const providerNames = { openai: 'OpenAI', anthropic: 'Anthropic' }
+export const providerNames = { openai: 'OpenAI', anthropic: 'Anthropic', google: 'Google' }
 
 /** @param {Usage} usage */
 export function trayValues({ fiveHour, sevenDay }) {
@@ -22,6 +22,10 @@ export function sampleReadings(now = Date.now()) {
     anthropic: {
       provider: 'anthropic',
       usage: { fiveHour: { left: 17, resets: now + 0.6 * hour }, sevenDay: { left: 52, resets: now + 2.125 * 24 * hour } },
+    },
+    google: {
+      provider: 'google',
+      usage: { fiveHour: { left: 82, resets: now + 3.1 * hour }, sevenDay: { left: 71, resets: now + 4.5 * 24 * hour } },
     },
   }
 }

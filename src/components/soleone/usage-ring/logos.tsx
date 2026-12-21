@@ -15,3 +15,11 @@ export function OpenAILogo(props: ComponentProps<"svg">) {
     </svg>
   )
 }
+
+export function GoogleLogo(props: ComponentProps<"svg">) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden {...props}>
+      <path d="M12 1.5c.3 5.2 5.3 10.2 10.5 10.5-5.2.3-10.2 5.3-10.5 10.5-.3-5.2-5.3-10.2-10.5-10.5 5.2-.3 10.2-5.3 10.5-10.5Z" />
+    </svg>
+  )
+}
