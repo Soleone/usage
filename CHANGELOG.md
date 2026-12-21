@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.4](https://github.com/Soleone/usage/compare/v0.3.3...v0.3.4) (2026-12-21)
+
+### Bug Fixes
+
+* stop the console window flash when polling agy usage ([810cf3a](https://github.com/Soleone/usage/commit/810cf3a4d74833f10bb16b41c19c1c7bc7c3e08d))
+
 ## [0.3.3](https://github.com/Soleone/usage/compare/v0.3.2...v0.3.3) (2026-12-21)
 
 ### Bug Fixes
