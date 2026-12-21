@@ -21,6 +21,34 @@ fn write_text(path: PathBuf, text: String) -> Result<(), String> {
   fs::write(path, text).map_err(|error| error.to_string())
 }
 
+/// Resolves the `agy` binary path: tries `agy` on PATH first, then common per-user install locations
+/// so GUI launches (which may inherit a stale PATH without `%LOCALAPPDATA%\agy\bin`) still find it.
+fn find_agy() -> PathBuf {
+  #[cfg(windows)]
+  {
+    let candidates = [
+      std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("agy").join("bin").join("agy.exe")),
+      std::env::var_os("USERPROFILE").map(|dir| PathBuf::from(dir).join(".local").join("bin").join("agy.exe")),
+      std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("Programs").join("agy").join("agy.exe")),
+      std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("Programs").join("antigravity").join("bin").join("agy.exe")),
+    ];
+    if let Some(path) = candidates.into_iter().flatten().find(|path| path.is_file()) {
+      return path;
+    }
+  }
+  #[cfg(not(windows))]
+  {
+    let candidates = [
+      std::env::var_os("HOME").map(|dir| PathBuf::from(dir).join(".local").join("bin").join("agy")),
+      Some(PathBuf::from("/usr/local/bin/agy")),
+    ];
+    if let Some(path) = candidates.into_iter().flatten().find(|path| path.is_file()) {
+      return path;
+    }
+  }
+  PathBuf::from("agy")
+}
+
 /// Runs `agy usage --json` and returns its stdout. Uses the official CLI so we never touch OAuth tokens.
 #[tauri::command]
 fn run_agy_usage() -> Result<String, String> {
@@ -31,13 +59,30 @@ fn run_agy_usage() -> Result<String, String> {
     use std::os::windows::process::CommandExt;
     command.creation_flags(0x08000000); // CREATE_NO_WINDOW
   }
-  let output = command.output().map_err(|error| {
-    if error.kind() == ErrorKind::NotFound {
-      "NOT_FOUND: Antigravity CLI (agy) not found. Install agy and run `agy login`.".into()
-    } else {
-      error.to_string()
+  let output = match command.output() {
+    Ok(output) => output,
+    Err(error) if error.kind() == ErrorKind::NotFound => {
+      let fallback = find_agy();
+      if fallback == PathBuf::from("agy") {
+        return Err("NOT_FOUND: Antigravity CLI (agy) not found. Install agy and run `agy login`.".into());
+      }
+      let mut retry = Command::new(&fallback);
+      retry.args(["usage", "--json"]);
+      #[cfg(windows)]
+      {
+        use std::os::windows::process::CommandExt;
+        retry.creation_flags(0x08000000); // CREATE_NO_WINDOW
+      }
+      retry.output().map_err(|retry_error| {
+        if retry_error.kind() == ErrorKind::NotFound {
+          "NOT_FOUND: Antigravity CLI (agy) not found. Install agy and run `agy login`.".into()
+        } else {
+          retry_error.to_string()
+        }
+      })?
     }
-  })?;
+    Err(error) => return Err(error.to_string()),
+  };
   if !output.status.success() {
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
     let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
