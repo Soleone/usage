@@ -190,8 +190,8 @@ export async function startTray(show: (reading: Reading) => void) {
     action: (event) => {
       if (event.type === "Enter") hoverTimer = setTimeout(() => void showPopup(event), 350)
       else if (event.type === "Leave") hidePopup()
-      else if (event.type === "Click" && event.buttonState === "Down") hidePopup()
-      else if (event.type === "Click" && event.button === "Left") cycleProvider()
+      else if (event.type === "Click" && event.button !== "Left") hidePopup()
+      else if (event.type === "Click" && event.buttonState === "Up") cycleProvider()
     },
   })
   let firstRun = false
