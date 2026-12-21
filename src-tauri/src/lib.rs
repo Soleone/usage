@@ -1,7 +1,13 @@
 //! The tray, popup and usage polling live in the webview (src/tray.ts). Rust adds file access
 //! outside the app's own folders and runs the official `agy usage --json` command for Google.
 
-use std::{fs, io::ErrorKind, path::PathBuf, process::Command};
+use std::{
+  ffi::OsStr,
+  fs,
+  io::ErrorKind,
+  path::PathBuf,
+  process::{Command, Output},
+};
 
 /// The file's text, or None when it doesn't exist.
 #[tauri::command]
@@ -49,31 +55,31 @@ fn find_agy() -> PathBuf {
   PathBuf::from("agy")
 }
 
-/// Runs `agy usage --json` and returns its stdout. Uses the official CLI so we never touch OAuth tokens.
-#[tauri::command]
-fn run_agy_usage() -> Result<String, String> {
-  let mut command = Command::new("agy");
+fn agy_usage_output(program: impl AsRef<OsStr>) -> std::io::Result<Output> {
+  let mut command = Command::new(program);
   command.args(["usage", "--json"]);
+  // agy's detached background updater runs `agy --version` in a new, visible console window.
+  // Only the value "true" turns it off.
+  command.env("AGY_CLI_DISABLE_AUTO_UPDATE", "true");
   #[cfg(windows)]
   {
     use std::os::windows::process::CommandExt;
     command.creation_flags(0x08000000); // CREATE_NO_WINDOW
   }
-  let output = match command.output() {
+  command.output()
+}
+
+/// Runs `agy usage --json` and returns its stdout. Uses the official CLI so we never touch OAuth tokens.
+#[tauri::command]
+fn run_agy_usage() -> Result<String, String> {
+  let output = match agy_usage_output("agy") {
     Ok(output) => output,
     Err(error) if error.kind() == ErrorKind::NotFound => {
       let fallback = find_agy();
       if fallback == PathBuf::from("agy") {
         return Err("NOT_FOUND: Antigravity CLI (agy) not found. Install agy and run `agy login`.".into());
       }
-      let mut retry = Command::new(&fallback);
-      retry.args(["usage", "--json"]);
-      #[cfg(windows)]
-      {
-        use std::os::windows::process::CommandExt;
-        retry.creation_flags(0x08000000); // CREATE_NO_WINDOW
-      }
-      retry.output().map_err(|retry_error| {
+      agy_usage_output(&fallback).map_err(|retry_error| {
         if retry_error.kind() == ErrorKind::NotFound {
           "NOT_FOUND: Antigravity CLI (agy) not found. Install agy and run `agy login`.".into()
         } else {
