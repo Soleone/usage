@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.3](https://github.com/Soleone/usage/compare/v0.3.2...v0.3.3) (2026-12-21)
+
+### Bug Fixes
+
+* keep tooltip open when left-clicking to cycle providers ([c70da4a](https://github.com/Soleone/usage/commit/c70da4aa9536d21889014f57c5c3bf11543f0c56))
+
 ## [0.3.2](https://github.com/Soleone/usage/compare/v0.3.1...v0.3.2) (2026-12-21)
 
 ### Bug Fixes
