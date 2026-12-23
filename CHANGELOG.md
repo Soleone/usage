@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.5](https://github.com/Soleone/usage/compare/v0.3.4...v0.3.5) (2026-12-23)
+
+### Bug Fixes
+
+* show tooltip on stuck tray hover and force topmost raise ([e95a51a](https://github.com/Soleone/usage/commit/e95a51aba29590bcf27324002823e7ac9284340a))
+
 ## [0.3.4](https://github.com/Soleone/usage/compare/v0.3.3...v0.3.4) (2026-12-21)
 
 ### Bug Fixes
