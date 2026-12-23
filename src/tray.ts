@@ -33,6 +33,8 @@ export async function startTray(show: (reading: Reading) => void) {
   let reading: Reading = sample?.[selected!] ?? { provider: "openai", message: "Checking usage…" }
   let poll: ReturnType<typeof setTimeout> | undefined
   let hoverTimer: ReturnType<typeof setTimeout> | undefined
+  let hoverId = 0
+  let popupActive = false
   let requestId = 0
   let configError = false
   let setupOpen = false
@@ -101,26 +103,51 @@ export async function startTray(show: (reading: Reading) => void) {
     poll = setTimeout(() => void refresh(), delay)
   }
 
-  async function showPopup({ rect }: TrayIconEvent) {
+  async function showPopup({ rect }: TrayIconEvent, id: number) {
     const cursor = await cursorPosition()
+    if (id !== hoverId) return
     const { position: icon, size: iconSize } = rect
     if (cursor.x < icon.x || cursor.x >= icon.x + iconSize.width ||
-        cursor.y < icon.y || cursor.y >= icon.y + iconSize.height) return
+        cursor.y < icon.y || cursor.y >= icon.y + iconSize.height) {
+      popupActive = false
+      return
+    }
     const monitor = await monitorFromPoint(cursor.x, cursor.y)
-    if (!monitor) return
+    if (id !== hoverId) return
+    if (!monitor) {
+      popupActive = false
+      return
+    }
     const { position: area, size: areaSize } = monitor.workArea
     const { width, height } = await popup.outerSize()
+    if (id !== hoverId) return
     const x = Math.min(area.x + areaSize.width - width, Math.max(area.x, icon.x + iconSize.width + Math.round(12 * monitor.scaleFactor) - width))
     const anchorY = icon.y - height < area.y ? icon.y + iconSize.height : icon.y - height
     const y = Math.max(area.y, Math.min(area.y + areaSize.height - height, anchorY))
     await popup.setPosition(new PhysicalPosition(x, y))
+    if (id !== hoverId) return
     await popup.show()
-    // Windows can leave an always-on-top window behind the taskbar; setting it again raises it.
+    // tao skips setAlwaysOnTop(true) when its cached flag is already set; toggling forces HWND_TOPMOST above the taskbar.
+    await popup.setAlwaysOnTop(false)
     await popup.setAlwaysOnTop(true)
   }
 
-  function hidePopup() {
+  function schedulePopup(event: TrayIconEvent, force = false) {
+    if (popupActive && !force) return
     clearTimeout(hoverTimer)
+    popupActive = true
+    const id = ++hoverId
+    hoverTimer = setTimeout(() => {
+      hoverTimer = undefined
+      void showPopup(event, id)
+    }, 350)
+  }
+
+  function hidePopup() {
+    hoverId++
+    popupActive = false
+    clearTimeout(hoverTimer)
+    hoverTimer = undefined
     void popup.hide()
   }
 
@@ -188,7 +215,9 @@ export async function startTray(show: (reading: Reading) => void) {
   const tray = await TrayIcon.new({
     showMenuOnLeftClick: false,
     action: (event) => {
-      if (event.type === "Enter") hoverTimer = setTimeout(() => void showPopup(event), 350)
+      // tray-icon 0.27 only starts its leave timer on Move, so Enter can get stuck and suppress later Enters.
+      if (event.type === "Enter") schedulePopup(event, true)
+      else if (event.type === "Move") schedulePopup(event)
       else if (event.type === "Leave") hidePopup()
       else if (event.type === "Click" && event.button !== "Left") hidePopup()
       else if (event.type === "Click" && event.buttonState === "Up") cycleProvider()
