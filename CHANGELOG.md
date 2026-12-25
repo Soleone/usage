@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.6](https://github.com/Soleone/usage/compare/v0.3.5...v0.3.6) (2026-12-25)
+
+### Bug Fixes
+
+* renew expired Claude Code logins automatically ([efec829](https://github.com/Soleone/usage/commit/efec829649328ea85e2e3ccdccf010802dc5672b))
+
 ## [0.3.5](https://github.com/Soleone/usage/compare/v0.3.4...v0.3.5) (2026-12-23)
 
 ### Bug Fixes
