@@ -24,6 +24,18 @@ The Windows app only reads usage. It does not run agents, sign in for you, or re
 
 Run `& "$env:LOCALAPPDATA\Usage Tray\usage-tray.exe" --demo` in PowerShell to try the native tray with sample quotas, without reading credentials or contacting providers.
 
+### What you need
+
+Install and sign in to the client for each provider you want to see, on Windows:
+
+| Provider | Install | Is the desktop app enough? |
+| --- | --- | --- |
+| OpenAI | Codex app or CLI, signed in with ChatGPT | The Codex app should be. The ChatGPT app is not Codex, so don't rely on it. |
+| Anthropic | [Claude Code CLI](https://code.claude.com/docs/en/setup) (`claude`) | Don't rely on it. Usage Tray reads the CLI's login and runs the CLI to renew it. |
+| Google | [Antigravity CLI](https://antigravity.google/docs/install/) (`agy`) | No, Usage Tray runs `agy` to read usage. |
+
+A Pi login also works for OpenAI and Anthropic. If Codex is set to keep its login in the Windows credential store instead of `auth.json`, Usage Tray can't read it.
+
 ### Providers
 
 On first launch, choose **Check Windows logins**. Usage Tray tries Codex then Pi for OpenAI, Claude Code then Pi for Anthropic, and `agy usage --json` (Antigravity CLI) for Google. It shows which logins returned live usage before you save them. A missing file means the client hasn't saved credentials at its usual location; a rejected login may need to be renewed by opening the client and using it, or signing in again there.

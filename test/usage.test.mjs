@@ -96,7 +96,7 @@ test('setup prefers a working local login and falls back when credentials are mi
   }, home))
   const [openai, anthropic, google] = await findLogins(readings)
   assert.deepEqual(openai.attempts.map(({ entry }) => entry.source), ['codex'])
-  assert.match(anthropic.attempts[0].reading.message, /file not found/)
+  assert.match(anthropic.attempts[0].reading.message, /file not found\. Install the Claude Code CLI/)
   assert.equal(anthropic.attempts[1].reading.usage.fiveHour.left, 100)
   assert.equal(google.attempts[0].entry.source, 'agy')
   assert.match(google.attempts[0].reading.message, /not available/)

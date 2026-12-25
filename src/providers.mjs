@@ -53,6 +53,12 @@ const paths = {
   'claude-code': ['.claude', '.credentials.json'],
 }
 
+const signIn = {
+  pi: 'Sign in to Pi with your subscription.',
+  codex: 'Install the Codex app or CLI and sign in with ChatGPT.',
+  'claude-code': 'Install the Claude Code CLI, run `claude` and sign in. The Claude desktop app alone may not be enough.',
+}
+
 async function credentials(provider, { source, authFile }, io) {
   authFile ??= [io.home, ...paths[source]].join('/')
   let text
@@ -63,7 +69,7 @@ async function credentials(provider, { source, authFile }, io) {
   } catch {
     throw new Error(`Cannot read the credentials file. Check the path and that the file is valid JSON.`)
   }
-  if (text === null) throw new Error(`Credentials file not found. Sign in to ${sourceNames[source]} or choose the credentials file.`)
+  if (text === null) throw new Error(`Credentials file not found. ${signIn[source]}`)
   const token = source === 'pi' ? auth?.[provider === 'openai' ? 'openai-codex' : 'anthropic']?.access
     : source === 'codex' ? auth?.tokens?.access_token : auth?.claudeAiOauth?.accessToken
   if (typeof token !== 'string' || !token.trim()) {
