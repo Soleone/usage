@@ -228,3 +228,67 @@ test('reads Google usage from the official agy CLI runner and maps auth/missing 
     /agy login/,
   )
 })
+
+test('has Claude Code renew an expired or rejected login once, only in its default file', async t => {
+  const home = await mkdtemp(join(tmpdir(), 'usage-renew-'))
+  t.after(() => rm(home, { recursive: true, force: true }))
+  await mkdir(join(home, '.claude'))
+  const file = join(home, '.claude', '.credentials.json')
+  const save = (accessToken, expiresAt) => writeFile(file, JSON.stringify({ claudeAiOauth: { accessToken, expiresAt } }))
+  const later = Date.now() + 3_600_000
+  let requests = []
+  let renewals = 0
+  const read = (config, renew) => {
+    requests = []
+    renewals = 0
+    return readUsage('anthropic', { source: 'claude-code', ...config }, {
+      ...io(async (_, { headers }) => {
+        requests.push(headers.Authorization)
+        return headers.Authorization === 'Bearer new'
+          ? Response.json({ five_hour: null, seven_day: null }) : new Response(null, { status: 401 })
+      }, home),
+      renewClaudeLogin: async () => { renewals++; await renew() },
+    })
+  }
+
+  await save('old', 1)
+  assert.equal((await read({}, () => save('new', later))).fiveHour.left, 100)
+  assert.deepEqual(requests, ['Bearer new'])
+
+  await save('old', later)
+  assert.equal((await read({}, () => save('new', later))).fiveHour.left, 100)
+  assert.deepEqual(requests, ['Bearer old', 'Bearer new'])
+
+  await save('old', later)
+  await assert.rejects(read({}, async () => {}), /Login rejected \(401\)/)
+  assert.equal(renewals, 1)
+
+  await save('old', 1)
+  await assert.rejects(read({}, () => Promise.reject('program not found')), /Login expired/)
+  await assert.rejects(read({}, () => save('', 0)), /Sign in to Claude Code/)
+
+  await save('old', 1)
+  await assert.rejects(read({ authFile: file }, async () => {}), /Login expired/)
+  assert.equal(renewals, 0)
+  assert.deepEqual(requests, [])
+})
+
+test('a manual retry can skip a rate limit wait after a minute', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'usage-test-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const authFile = join(dir, 'auth.json')
+  await writeFile(authFile, JSON.stringify({ anthropic: { access: 'fixture' } }))
+  const config = { source: 'pi', authFile }
+  let now = Date.UTC(2026, 0, 1)
+  t.mock.method(Date, 'now', () => now)
+  let limited = true
+  const readings = usageReadings(io(async () => limited
+    ? new Response(null, { status: 429 }) : Response.json({ five_hour: null, seven_day: null })))
+  await readings.read('anthropic', config)
+  limited = false
+  now += 59_000
+  assert.match((await readings.read('anthropic', config, { retry: true })).message, /429/)
+  now += 1000
+  assert.match((await readings.read('anthropic', config)).message, /429/)
+  assert.equal((await readings.read('anthropic', config, { retry: true })).usage.fiveHour.left, 100)
+})

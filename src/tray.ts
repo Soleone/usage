@@ -26,7 +26,11 @@ export async function startTray(show: (reading: Reading) => void) {
   // The http plugin adds the webview's Origin by default, and Anthropic rejects OAuth calls that carry one (401).
   // An empty Origin tells the plugin to drop it.
   const request = ((url, init) => fetch(url, { ...init, headers: { ...init?.headers, Origin: "" } })) as typeof fetch
-  const readings = usageReadings({ home: await homeDir(), readText, request, runAgyUsage: () => invoke<string>("run_agy_usage") })
+  const readings = usageReadings({
+    home: await homeDir(), readText, request,
+    runAgyUsage: () => invoke<string>("run_agy_usage"),
+    renewClaudeLogin: () => invoke<void>("renew_claude_login"),
+  })
   const sample = demo ? sampleReadings() : null
   let config = (demo ? demoConfig : emptyConfig) as Config
   let selected = config.defaultProvider

@@ -1,12 +1,15 @@
 //! The tray, popup and usage polling live in the webview (src/tray.ts). Rust adds file access
-//! outside the app's own folders and runs the official `agy usage --json` command for Google.
+//! outside the app's own folders, runs the official `agy usage --json` command for Google, and
+//! has Claude Code renew its own expired login.
 
 use std::{
   ffi::OsStr,
   fs,
   io::ErrorKind,
   path::PathBuf,
-  process::{Command, Output},
+  process::{Command, Output, Stdio},
+  thread::sleep,
+  time::{Duration, Instant},
 };
 
 /// The file's text, or None when it doesn't exist.
@@ -102,6 +105,46 @@ fn run_agy_usage() -> Result<String, String> {
   Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+fn find_claude() -> PathBuf {
+  #[cfg(windows)]
+  {
+    let candidates = [
+      std::env::var_os("USERPROFILE").map(|dir| PathBuf::from(dir).join(".local").join("bin").join("claude.exe")),
+      std::env::var_os("APPDATA").map(|dir| PathBuf::from(dir).join("npm").join("claude.cmd")),
+    ];
+    if let Some(path) = candidates.into_iter().flatten().find(|path| path.is_file()) {
+      return path;
+    }
+  }
+  PathBuf::from("claude")
+}
+
+/// Claude Code renews an expired login when it starts. `/usage` is a local command, so this spends no quota.
+#[tauri::command(async)]
+fn renew_claude_login() -> Result<(), String> {
+  let mut command = Command::new(find_claude());
+  command.args(["-p", "/usage", "--no-session-persistence"]);
+  // Skips the user's hooks, plugins and MCP servers.
+  command.env("CLAUDE_CODE_SAFE_MODE", "1");
+  command.current_dir(std::env::temp_dir());
+  command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+  #[cfg(windows)]
+  {
+    use std::os::windows::process::CommandExt;
+    command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+  }
+  let mut child = command.spawn().map_err(|error| error.to_string())?;
+  let deadline = Instant::now() + Duration::from_secs(30);
+  while child.try_wait().map_err(|error| error.to_string())?.is_none() {
+    if Instant::now() >= deadline {
+      child.kill().map_err(|error| error.to_string())?;
+      return Err("Claude Code did not finish in time.".into());
+    }
+    sleep(Duration::from_millis(100));
+  }
+  Ok(())
+}
+
 /// Started with `--demo`, the app shows sample quotas and reads no credentials.
 #[tauri::command]
 fn demo() -> bool {
@@ -120,7 +163,7 @@ pub fn run() {
     .plugin(tauri_plugin_http::init())
     .plugin(tauri_plugin_opener::init())
     .plugin(tauri_plugin_updater::Builder::new().build())
-    .invoke_handler(tauri::generate_handler![read_text, write_text, run_agy_usage, demo, quit])
+    .invoke_handler(tauri::generate_handler![read_text, write_text, run_agy_usage, renew_claude_login, demo, quit])
     .run(tauri::generate_context!())
     .expect("error while running Usage Tray");
 }

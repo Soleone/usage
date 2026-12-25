@@ -14,7 +14,7 @@ Run the [local browser preview](#development) to see an OpenAI reading on the fi
 
 Download `Usage-Tray-<version>-Windows-x64-setup.exe` from [GitHub Releases](https://github.com/Soleone/usage/releases/latest) and run it. It installs for your user only (about 4 MB) and uses the WebView2 runtime that ships with Windows. The installer isn't code-signed, so SmartScreen may ask you to confirm. The release also includes an [offline preview](https://github.com/Soleone/usage/releases/latest/download/Usage-Tray-Preview.html).
 
-The Windows app only reads usage. It does not run agents, sign in for you, or renew credentials.
+The Windows app only reads usage. It does not run agents, sign in for you, or renew credentials itself. When your Claude Code login expires (about every 8 hours), it starts Claude Code in the background to renew it, which uses no quota.
 
 - **At a glance:** the number is 5-hour capacity left (white for OpenAI, orange for Anthropic, blue for Google). The neutral bar underneath is 7-day capacity left. `99` also covers a full 100%; if the week is empty, the number is `0` even when the 5-hour window has capacity. `?` means no reading. A faded icon means the last reading could not be refreshed; after 30 minutes without a new one, the number becomes `?` and the tooltip keeps the old reading with its time.
 - **Hover** for the shared usage tooltip, with exact percentages and reset times. Move away to close it.
@@ -50,7 +50,7 @@ For manual setup, right-click **Edit providers…** to open `%APPDATA%\Usage Tra
 | Anthropic | `pi` | `.pi/agent/auth.json` (`anthropic`) |
 | Google | `agy` | Uses the official `agy usage --json` CLI (OS keyring) |
 
-Set `authFile` to an absolute path if the client stores credentials elsewhere, for example `"authFile": "C:/Users/you/.pi/agent/auth.json"`. For a client running in WSL, use a Windows-readable path; in JSON, UNC paths require escaped backslashes. Do not paste tokens into the settings file. Only the selected provider is polled, about every minute for OpenAI and every 5 minutes for Anthropic and Google. The OpenAI and Anthropic readers use the original credential files without modifying them and send each token only to its provider. Google uses the official `agy usage --json` CLI command instead of reading or reusing Antigravity OAuth tokens. If auth expires, open the source client to renew it or sign in again there (`agy login` for Google).
+Set `authFile` to an absolute path if the client stores credentials elsewhere, for example `"authFile": "C:/Users/you/.pi/agent/auth.json"`. For a client running in WSL, use a Windows-readable path; in JSON, UNC paths require escaped backslashes. Do not paste tokens into the settings file. Only the selected provider is polled, about every minute for OpenAI and every 5 minutes for Anthropic and Google. The OpenAI and Anthropic readers use the original credential files without modifying them and send each token only to its provider. Google uses the official `agy usage --json` CLI command instead of reading or reusing Antigravity OAuth tokens. An expired Claude Code login is renewed by running `claude -p /usage`, but only for the default Windows file. For any other login that expires, including one from WSL, open the source client to renew it or sign in again there (`agy login` for Google). **Reload providers** retries a failed reading right away, or at most once a minute while rate limited.
 
 ## Development
 

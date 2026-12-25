@@ -70,7 +70,8 @@ async function credentials(provider, { source, authFile }, io) {
     throw new Error(`No subscription login in this file. Sign in to ${sourceNames[source]} with your subscription.`)
   }
   const accountId = source === 'pi' ? auth?.['openai-codex']?.accountId : auth?.tokens?.account_id
-  return { token, accountId }
+  const expired = source === 'claude-code' && auth.claudeAiOauth.expiresAt <= Date.now()
+  return { token, accountId, expired }
 }
 
 function windowLeft(used, resets) {
@@ -121,8 +122,9 @@ export function normalizeUsage(provider, data) {
 
 /**
  * What reading usage needs from outside: the home folder, a credentials file reader that resolves
- * null for a missing file, fetch, and an optional runner for `agy usage --json`.
- * @typedef {{home: string, readText: (path: string) => Promise<string | null>, request: typeof fetch, runAgyUsage?: () => Promise<string>}} UsageIO
+ * null for a missing file, fetch, an optional runner for `agy usage --json`, and an optional way to have
+ * Claude Code renew the login in its default credentials file.
+ * @typedef {{home: string, readText: (path: string) => Promise<string | null>, request: typeof fetch, runAgyUsage?: () => Promise<string>, renewClaudeLogin?: () => Promise<void>}} UsageIO
  */
 
 // Same read-only subscription routes as Factory. The source CLI owns OAuth renewal.
@@ -144,17 +146,21 @@ export async function readUsage(provider, config, io) {
     const data = (() => { try { return JSON.parse(stdout) } catch { return null } })()
     return normalizeUsage('google', data)
   }
-  const { token, accountId } = await credentials(provider, config, io)
-  const openai = provider === 'openai'
-  const url = openai ? 'https://chatgpt.com/backend-api/wham/usage' : 'https://api.anthropic.com/api/oauth/usage'
-  const headers = { Authorization: `Bearer ${token}` }
-  if (openai && typeof accountId === 'string' && accountId) headers['ChatGPT-Account-Id'] = accountId
-  if (!openai) headers['anthropic-beta'] = 'oauth-2025-04-20'
-  let response
-  try {
-    response = await io.request(url, { headers, signal: AbortSignal.timeout(10_000), maxRedirections: 0 })
-  } catch {
-    throw new Error('Could not reach the provider.')
+  let login = await credentials(provider, config, io)
+  // The CLI only renews its own default file, not a chosen one such as a WSL login.
+  let renewable = config.source === 'claude-code' && !config.authFile && io.renewClaudeLogin
+  const renew = async () => {
+    renewable = undefined
+    // The reread file shows whether renewal worked.
+    await io.renewClaudeLogin().catch(() => {})
+    login = await credentials(provider, config, io)
+  }
+  if (login.expired && renewable) await renew()
+  if (login.expired) throw new Error(`Login expired. Open ${sourceNames[config.source]} to renew it or sign in again.`)
+  let response = await requestUsage(provider, login, io)
+  if (response.status === 401 && renewable) {
+    await renew()
+    response = await requestUsage(provider, login, io)
   }
   if (response.status === 401 || response.status === 403) {
     throw new Error(`Login rejected (${response.status}). Open ${sourceNames[config.source]} to renew it or sign in again.`)
@@ -163,6 +169,19 @@ export async function readUsage(provider, config, io) {
   if (!response.ok) throw new Error(`Usage unavailable (${response.status}).`)
   const data = await response.json().catch(() => null)
   return normalizeUsage(provider, data)
+}
+
+async function requestUsage(provider, { token, accountId }, io) {
+  const openai = provider === 'openai'
+  const url = openai ? 'https://chatgpt.com/backend-api/wham/usage' : 'https://api.anthropic.com/api/oauth/usage'
+  const headers = { Authorization: `Bearer ${token}` }
+  if (openai && typeof accountId === 'string' && accountId) headers['ChatGPT-Account-Id'] = accountId
+  if (!openai) headers['anthropic-beta'] = 'oauth-2025-04-20'
+  try {
+    return await io.request(url, { headers, signal: AbortSignal.timeout(10_000), maxRedirections: 0 })
+  } catch {
+    throw new Error('Could not reach the provider.')
+  }
 }
 
 // Share readings and cooldowns between setup and polling for the same credential source.
@@ -176,10 +195,13 @@ export function usageReadings(io) {
     read(provider, config, { retry = false } = {}) {
       const key = keyFor(provider, config)
       const previous = entries.get(key)
-      const retryable = previous?.reading?.message && !previous.reading.rateLimited && previous.refreshAt !== Infinity
+      // A manual retry may skip a rate limit wait, since the login can have changed, but at most once a minute.
+      const retryable = previous?.reading?.message && previous.refreshAt !== Infinity
+        && (!previous.reading.rateLimited || Date.now() >= previous.triedAt + minute)
       if (previous && Date.now() < previous.refreshAt && !(retry && retryable)) return previous.result
       const entry = {
         reading: previous?.reading, at: previous?.at, rateLimits: previous?.rateLimits ?? 0, refreshAt: Infinity,
+        triedAt: Date.now(),
       }
       entry.result = readUsage(provider, config, io).then(usage => {
         entry.at = Date.now()
