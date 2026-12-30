@@ -36,6 +36,7 @@
     }
   },
   "bundle": {
+    "windows": { "nsis": { "installerHooks": "windows/install-folder.nsh" } },
     "active": true,
     "targets": [
       "nsis"
