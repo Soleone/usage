@@ -18,8 +18,8 @@ type Config = { defaultProvider: Provider | null, providers: Partial<Record<Prov
 const readText = (path: string) => invoke<string | null>("read_text", { path })
 const errorBox = (title: string, text: string) => message(text, { title, kind: "error" })
 
-/** Runs the tray from the hidden popup window; `show` renders the reading the popup displays. */
-export async function startTray(show: (reading: Reading) => void) {
+/** Runs the tray from the hidden popup window; `show` renders the selected reading and the overview of all configured providers. */
+export async function startTray(show: (reading: Reading, overview: Reading[]) => void) {
   // Not at module level: the browser preview imports this file without a Tauri window.
   const popup = getCurrentWindow()
   const demo = await invoke<boolean>("demo")
@@ -35,8 +35,8 @@ export async function startTray(show: (reading: Reading) => void) {
   const sample = demo ? sampleReadings() : null
   let config = (demo ? demoConfig : emptyConfig) as Config
   let selected = config.defaultProvider
-  let reading: Reading = sample?.[selected!] ?? { provider: "openai", message: "Checking usage…" }
-  let poll: ReturnType<typeof setTimeout> | undefined
+  let reading: Reading
+  const polls = new Map<Provider, ReturnType<typeof setTimeout>>()
   let hoverTimer: ReturnType<typeof setTimeout> | undefined
   let hoverId = 0
   let popupActive = false
@@ -71,7 +71,7 @@ export async function startTray(show: (reading: Reading) => void) {
       }
       await invoke("write_text", { path: configFile, text: JSON.stringify(next, null, 2) + "\n" })
       applyConfig(next)
-      void refresh()
+      refresh()
     } catch {
       await errorBox("Usage Tray setup", "Could not finish setup. Check that providers.json is writable, then try Set up providers again.")
     } finally {
@@ -79,10 +79,19 @@ export async function startTray(show: (reading: Reading) => void) {
     }
   }
 
-  function render(next: Reading) {
-    if (reading === next) return
-    reading = next
-    show(reading)
+  function readingOf(provider: Provider): Reading {
+    return sample?.[provider] ?? readings.cached(provider, config.providers[provider]) ?? { provider, message: "Checking usage…" }
+  }
+
+  function selectedReading(): Reading {
+    if (configError) return { provider: selected ?? "openai", message: "Fix providers.json and reload providers from the tray menu." }
+    if (!selected) return { provider: "openai", message: "Click to set up a provider." }
+    return readingOf(selected)
+  }
+
+  function render() {
+    reading = selectedReading()
+    show(reading, (Object.keys(config.providers) as Provider[]).map(readingOf))
     void setIcon()
   }
 
@@ -91,21 +100,24 @@ export async function startTray(show: (reading: Reading) => void) {
     await tray.setIcon(png)
   }
 
-  async function refresh(retry = false) {
-    clearTimeout(poll)
+  /** Restarts polling of every configured provider. */
+  function refresh(retry = false) {
+    polls.forEach(clearTimeout)
+    polls.clear()
     const id = ++requestId
-    const provider = selected ?? "openai"
-    if (sample) return render(sample[provider])
-    if (configError) return render({ provider, message: "Fix providers.json and reload providers from the tray menu." })
-    if (!selected) return render({ provider, message: "Click to set up a provider." })
+    render()
+    if (sample) return
+    for (const provider of Object.keys(config.providers) as Provider[]) void poll(provider, id, retry)
+  }
+
+  async function poll(provider: Provider, id: number, retry = false) {
     const entry = config.providers[provider]
-    render(readings.cached(provider, entry) ?? { provider, message: "Checking usage…" })
-    const next = await readings.read(provider, entry, { retry })
+    await readings.read(provider, entry, { retry })
     if (id !== requestId) return
-    render(next)
+    render()
     // Use a one-shot timer so neither the refresh jitter nor Retry-After is rounded to a minute tick.
     const delay = Math.min(2 ** 31 - 1, Math.max(0, readings.nextRefreshAt(provider, entry) - Date.now()))
-    poll = setTimeout(() => void refresh(), delay)
+    polls.set(provider, setTimeout(() => void poll(provider, id), delay))
   }
 
   async function showPopup({ rect }: TrayIconEvent, id: number) {
@@ -127,7 +139,10 @@ export async function startTray(show: (reading: Reading) => void) {
     const { width, height } = await popup.outerSize()
     if (id !== hoverId) return
     const x = Math.min(area.x + areaSize.width - width, Math.max(area.x, icon.x + iconSize.width + Math.round(12 * monitor.scaleFactor) - width))
-    const anchorY = icon.y - height < area.y ? icon.y + iconSize.height : icon.y - height
+    const below = icon.y - height < area.y
+    // The window is taller than most tooltips, so the content sits at the edge next to the icon.
+    document.documentElement.dataset.popupSide = below ? "below" : "above"
+    const anchorY = below ? icon.y + iconSize.height : icon.y - height
     const y = Math.max(area.y, Math.min(area.y + areaSize.height - height, anchorY))
     await popup.setPosition(new PhysicalPosition(x, y))
     if (id !== hoverId) return
@@ -160,7 +175,7 @@ export async function startTray(show: (reading: Reading) => void) {
     if (selected === provider) return
     selected = provider
     void updateMenu()
-    void refresh()
+    render()
   }
 
   function cycleProvider() {
@@ -189,7 +204,7 @@ export async function startTray(show: (reading: Reading) => void) {
   async function reloadProviders() {
     try {
       applyConfig((await loadConfig()).value)
-      void refresh(true)
+      refresh(true)
     } catch {
       await errorBox("Usage Tray settings", "Could not load providers.json. Check its JSON, sources and defaultProvider. Previous settings are still active.")
     }
@@ -234,15 +249,12 @@ export async function startTray(show: (reading: Reading) => void) {
       const { value, created } = await loadConfig()
       firstRun = created
       applyConfig(value)
-      if (selected) reading = { provider: selected, message: "Checking usage…" }
     } catch {
       configError = true
     }
   }
-  show(reading)
-  await setIcon()
   await updateMenu()
-  void refresh()
+  refresh()
   if (firstRun) void setupProviders()
   if (!demo) {
     void findUpdate()

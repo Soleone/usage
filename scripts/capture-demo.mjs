@@ -21,7 +21,7 @@ const sheet = join(tmpdir(), 'usage-tray-frames.png')
 
 try {
   await browser('open', 'about:blank')
-  await browser('set', 'viewport', '960', '470')
+  await browser('set', 'viewport', '960', '566')
   // The regular recorder holds still frames, which keeps each tooltip visible for the full pause.
   await browser('record', 'start', recording, `http://${host}:${port}/`)
   await waitFor(`document.fonts.status === 'loaded' && ${openAI}`)

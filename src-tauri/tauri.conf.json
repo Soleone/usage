@@ -15,7 +15,7 @@
         "label": "popup",
         "title": "Usage Tray",
         "width": 310,
-        "height": 180,
+        "height": 380,
         "visible": false,
         "decorations": false,
         "transparent": true,

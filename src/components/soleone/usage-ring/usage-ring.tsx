@@ -1,19 +1,20 @@
-import { providerNames, trayValues, type Reading, type UsageWindow } from "../../../../shared/usage.mjs"
+import { providerNames, trayValues, type Provider, type Reading, type UsageWindow } from "../../../../shared/usage.mjs"
 import { ClaudeLogo, GoogleLogo, OpenAILogo } from "./logos"
 
 const LOGOS = { anthropic: ClaudeLogo, openai: OpenAILogo, google: GoogleLogo }
 const MINUTE = 60_000
 const DAY = 1440 * MINUTE
+const ROW = "grid grid-cols-[0.875rem_1fr_1fr] items-center gap-x-3"
 
 // Factory's @soleone/usage-ring tooltip, with visibility controlled by the tray.
-export function UsageTooltip({ provider, usage, asOf, message }: Reading) {
-  const Logo = LOGOS[provider]
+export function UsageTooltip({ reading, overview }: { reading: Reading; overview: Reading[] }) {
+  const { provider, usage, asOf, message } = reading
   const usable = usage ? trayValues(usage).usable : undefined
   const ink = usable === undefined ? undefined : tone(usable)
   return (
     <section aria-label={`${providerNames[provider]} usage`} className="w-fit max-w-full rounded-md bg-foreground px-3 py-1.5 text-xs text-background shadow-lg">
       <div className="mb-1 flex items-center gap-1.5 font-semibold">
-        <Logo className="size-3.5" style={{ color: provider === "anthropic" ? "#b65032" : provider === "google" ? "#3b82f6" : undefined }} aria-hidden />
+        <ProviderLogo provider={provider} />
         {providerNames[provider]}
       </div>
       {usage && (
@@ -43,8 +44,54 @@ export function UsageTooltip({ provider, usage, asOf, message }: Reading) {
       {asOf !== undefined && (
         <div className="mt-1 opacity-75">As of {clock(asOf, Date.now() - asOf > DAY)}, no newer reading</div>
       )}
-      {message && <div className="max-w-64 opacity-80">{message}</div>}
+      {message && <div className="max-w-52 opacity-80">{message}</div>}
+      {overview.length > 1 && <Overview readings={overview} selected={provider} />}
     </section>
+  )
+}
+
+function ProviderLogo({ provider }: { provider: Provider }) {
+  const Logo = LOGOS[provider]
+  return <Logo className="size-3.5" style={{ color: provider === "anthropic" ? "#b65032" : provider === "google" ? "#3b82f6" : undefined }} aria-hidden />
+}
+
+/** One row per provider with the percent left and time to reset of both windows. */
+function Overview({ readings, selected }: { readings: Reading[]; selected: Provider }) {
+  return (
+    <div className="mt-2 grid w-52 gap-px whitespace-nowrap border-t border-background/15 pt-1.5">
+      <div className={`${ROW} text-[0.85em] font-semibold uppercase tracking-wider opacity-60`}>
+        <span className="col-start-2">5 hours</span>
+        <span>7 days</span>
+      </div>
+      {readings.map(({ provider, usage, asOf, message }) => (
+        <div
+          key={provider}
+          aria-label={providerNames[provider]}
+          role="group"
+          className={`${ROW} -mx-1.5 rounded-sm px-1.5 py-0.5 ${provider === selected ? "bg-background/10" : ""} ${asOf === undefined ? "" : "opacity-65"}`}
+        >
+          <ProviderLogo provider={provider} />
+          {usage ? (
+            <>
+              <WindowStats left={trayValues(usage).usable} resets={usage.fiveHour.resets} blocked={usage.sevenDay.left <= 0} />
+              <WindowStats {...usage.sevenDay} />
+            </>
+          ) : (
+            <span className="col-span-2 truncate opacity-75">{message?.split(". ")[0].replace(/\.$/, "")}</span>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** `blocked` hides the countdown when this window's reset would not free any capacity. */
+function WindowStats({ left, resets, blocked }: UsageWindow & { blocked?: boolean }) {
+  return (
+    <span className="grid grid-cols-[4ch_6ch] items-baseline gap-1 font-mono tabular-nums">
+      <span className="font-bold" style={{ color: tone(left) }}>{Math.round(left)}%</span>
+      <span className="text-right text-[0.92em] opacity-70">{blocked ? "-" : resets === undefined ? "unused" : until(resets)}</span>
+    </span>
   )
 }
 
@@ -85,12 +132,12 @@ function clock(at: number, withDay?: boolean) {
   })
 }
 
-// Fixed width (" 3d 06h", " 2h 24m", "    36m") so the units of both countdowns line up when right aligned.
+// Fixed width (" 3d06h", " 2h24m", "   36m") so the units of both countdowns line up when right aligned.
 function until(at: number) {
   const minutes = Math.max(0, Math.round((at - Date.now()) / MINUTE))
   const days = Math.floor(minutes / 1440)
   const hours = Math.floor((minutes % 1440) / 60)
   const two = (n: number) => String(n).padStart(2, "0")
   const [major, minor] = days ? [`${days}d`, `${two(hours)}h`] : hours ? [`${hours}h`, `${two(minutes % 60)}m`] : ["", `${two(minutes)}m`]
-  return `${major.padStart(3)} ${minor}`
+  return `${major.padStart(3)}${minor}`
 }

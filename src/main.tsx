@@ -29,8 +29,8 @@ function TrayPreview() {
         <p className="text-sm text-muted-foreground">Simulated Windows taskbar with sample quotas. No sign-in or provider requests.</p>
       </header>
       <section aria-label="Interactive taskbar preview" className="overflow-hidden rounded-lg border border-border bg-muted">
-        <div className="flex h-44 items-end justify-end p-4 sm:pr-40">
-          {showUsage && <div id="usage-preview"><UsageTooltip {...reading} /></div>}
+        <div className="flex h-68 items-end justify-end p-4 sm:pr-40">
+          {showUsage && <div id="usage-preview"><UsageTooltip reading={reading} overview={Object.values(samples)} /></div>}
         </div>
         <div className="flex h-12 items-center justify-end gap-1 border-t border-border bg-background px-2 sm:px-4">
           <ChevronUp size={14} className="mx-2 text-muted-foreground" aria-hidden />
@@ -109,7 +109,11 @@ function TrayPreview() {
 
 const root = createRoot(document.getElementById("root")!)
 if (isTauri()) {
-  void startTray((reading) => root.render(<main className="flex h-dvh items-end justify-end p-2 font-sans"><UsageTooltip {...reading} /></main>))
+  void startTray((reading, overview) => root.render(
+    <main className="flex h-dvh items-end justify-end p-2 font-sans in-data-[popup-side=below]:items-start">
+      <UsageTooltip reading={reading} overview={overview} />
+    </main>
+  ))
 } else {
   document.body.className = "bg-background text-foreground"
   root.render(<TrayPreview />)
