@@ -15,12 +15,13 @@ import { trayImage } from "./tray-image"
 
 type Config = { defaultProvider: Provider | null, providers: Partial<Record<Provider, { source: string, authFile?: string }>> }
 
-const popup = getCurrentWindow()
 const readText = (path: string) => invoke<string | null>("read_text", { path })
 const errorBox = (title: string, text: string) => message(text, { title, kind: "error" })
 
 /** Runs the tray from the hidden popup window; `show` renders the reading the popup displays. */
 export async function startTray(show: (reading: Reading) => void) {
+  // Not at module level: the browser preview imports this file without a Tauri window.
+  const popup = getCurrentWindow()
   const demo = await invoke<boolean>("demo")
   const configFile = await join(await dataDir(), "Usage Tray", "providers.json")
   // The http plugin adds the webview's Origin by default, and Anthropic rejects OAuth calls that carry one (401).
