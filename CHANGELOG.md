@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/Soleone/usage/compare/v0.3.6...v0.4.0) (2026-12-31)
+
+### Features
+
+* show all providers at the bottom of the tooltip ([160c4ef](https://github.com/Soleone/usage/commit/160c4ef62f47d44078dca0fc106a54a4eacee3cb))
+
+### Bug Fixes
+
+* **desktop:** installer asks for admin permission or another folder ([ddd6cd1](https://github.com/Soleone/usage/commit/ddd6cd13b8abd79aa010e183d20cfd3486424ef0))
+* **preview:** load the browser preview without a Tauri window ([fcda3ce](https://github.com/Soleone/usage/commit/fcda3ce5df8331804005d866045d711f1293a0e9))
+
 ## [0.3.6](https://github.com/Soleone/usage/compare/v0.3.5...v0.3.6) (2026-12-25)
 
 ### Bug Fixes
